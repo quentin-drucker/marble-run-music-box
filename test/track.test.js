@@ -51,7 +51,9 @@ for (const s of SONGS.filter(q => q.notes)) test(`${s.title}: roams sideways, gl
   const glides = track.rails.filter(r => r.t0 > track.tiles[0].t && r.t1 < track.tiles.at(-1).t).length;
   console.log(s.id, { sideways: +(h / v).toFixed(2), glides, loops: track.rails.reduce((n, r) => n + r.loops, 0), x: [track.minX, track.maxX].map(Math.round), offCenter: off.map(n => +n.toFixed(1)), cameraAccel: +shake.toFixed(1), marbleAccel: Math.round(raw) });
   assert.equal(track.forced, 0); assert.equal(q.clipped, 0);
-  assert.ok(h / v > 0.9, 'moves sideways at least about as much as down'); assert.ok(glides >= Math.floor(track.t1 / 15), 'a silent glide at least every 15 seconds or so');
+  assert.ok(h / v > 0.9, 'moves sideways at least about as much as down'); assert.ok(glides >= Math.floor(track.t1 / 30), 'a glide now and then');
+  const end = l => Math.max(...l.map(n => n.t)); assert.ok(end(notes) < end(s.notes) * 1.05 + 0.5, 'breathing barely stretches the song');
+  assert.equal(notes.some((n, i) => i && n.t - notes[i - 1].t > 1.3 && !s.notes.some((m, k) => k && m.t - s.notes[k - 1].t > 1.3)), false, 'and never stops it');
   for (const r of track.rails) assert.equal(notes.filter(n => !n.back && n.t > r.t0 && n.t < r.t1).length, 0, 'no melody note is skipped on a rail');
   assert.equal(notes.length, s.notes.length, 'no note is lost');
   assert.ok(off[0] < 6 && off[1] < 4, 'marble stays in frame'); assert.ok(shake < 40, 'no jerks');
@@ -68,6 +70,6 @@ test('rests: MIDI without marked phrases still gets silent rails, and 0 leaves t
   const r = rng(4), notes = Array.from({ length: 200 }, (_, i) => ({ t: i * 0.2, dur: 0.2, midi: 55 + Math.floor(r() * 24), vel: 0.7 }));
   assert.equal(breathe(notes, null, 0), notes);
   const out = breathe(notes, null, 0.5), track = buildTrack(hitsFromNotes(out));
-  assert.equal(out.length, 200); assert.ok(track.rails.length >= 5);
+  assert.equal(out.length, 200); assert.ok(track.rails.length >= 4); // the ride in, the ride out, and short ones between
   for (const q of track.rails) assert.ok(!out.some(n => n.t > q.t0 && n.t < q.t1));
 });

@@ -75,8 +75,8 @@ function fill(hits, heard, density) {
   if (density >= 1 || !hits.length) return hits;
   const spare = onsets(heard, 1, 1, density).sort((a, b) => b.vel - a.vel), out = [...hits];
   for (let i = 0; i < out.length - 1; i++) {
-    const a = out[i].t, b = out[i + 1].t; if (b - a < 0.75) continue;
-    const s = spare.find(h => h.t > a + 0.25 && h.t < b - 0.25); if (s) out.splice(i-- + 1, 0, s);
+    const a = out[i].t, b = out[i + 1].t; if (b - a < 0.46) continue; // no rail fits in less
+    const s = (density >= 0.4 && spare.find(h => h.clear && h.t > a + 0.14 && h.t < b - 0.14)) || (b - a >= 0.75 && spare.find(h => h.t > a + 0.25 && h.t < b - 0.25)); if (s) out.splice(i-- + 1, 0, s);
   }
   return out;
 }
@@ -114,10 +114,12 @@ function onsets(heard, density, ease, strict = density) {
  * shimmers and a record crackles all the time, but a real note rises well above what was sounding, or bursts.
  */
 function name(heard, keep, loud, proof = 0) {
-  const spectrum = lens(heard), tune = heard.tune ??= tuning(heard, spectrum);
+  const { x } = heard, spectrum = lens(heard), tune = heard.tune ??= tuning(heard, spectrum);
+  const level = (from, n) => { let e = 1e-9; for (let i = Math.max(0, from); i < from + n; i++) e += (x[i] || 0) ** 2; return e; };
   const found = keep.flatMap(o => {
     const at = Math.round(o.t * RATE), now = spectrum(at), before = spectrum(at - BIG);
-    if (proof) {
+    const clear = level(at - 220, 1320) >= 2.5 * level(at - 1760, 1320); // a clear jump in loudness is proof enough
+    if (proof && !clear) {
       let all = 1e-9, risen = 0;
       for (let k = 8; k < BIG / 2 - 1; k++) { const e = now[k] ** 2; all += e; risen += Math.max(0, e - 3 * Math.max(before[k - 1], before[k], before[k + 1]) ** 2); }
       if (risen / all / 0.24 + o.s / loud / 0.72 < proof) return []; // measured: ringing chords reach 0.93, the softest clear notes start near 1.75
@@ -135,7 +137,7 @@ function name(heard, keep, loud, proof = 0) {
     const chroma = new Float32Array(12), later = spectrum(at + BIG / 2); let held = 0, all = 1e-9;
     for (let k = Math.ceil(130 * BIG / RATE); k < 2100 * BIG / RATE; k++) all += now[k] ** 2;
     for (const [m, e, k] of peaks(now)) { const v = Math.min(e, Math.max(later[k - 1], later[k], later[k + 1]) ** 2); held += v; chroma[(Math.round(m - tune) + 120) % 12] += v < e * 0.3 ? v * 0.1 : v; }
-    return { t: o.t, pitch: best, vel: Math.min(1, 0.35 + 0.65 * o.s / loud), count: 1, chroma, held: held / all, now };
+    return { t: o.t, pitch: best, vel: Math.min(1, 0.35 + 0.65 * o.s / loud), count: 1, clear, chroma, held: held / all, now };
   });
   return inTune(found, tune);
 }

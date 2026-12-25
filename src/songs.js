@@ -27,7 +27,7 @@ export function song(meta, unit, voices) {
   const all = voices.flat().sort((a, b) => a.at - b.at), [a, b] = Array.isArray(unit) ? unit : [unit, unit];
   const total = Math.max(...all.map(n => n.at + n.len));
   const time = u => a * u + (b - a) * u * u / (2 * total);
-  const cuts = []; for (let u = meta.phrase; u < total - meta.phrase / 2; u += meta.phrase) { const v = u - (meta.pickup ?? 0); cuts.push({ t: time(v), bar: time(v + meta.bar) - time(v) }); }
+  const cuts = []; for (let u = meta.phrase; u < total - meta.phrase / 2; u += meta.phrase) { const v = u - (meta.pickup ?? 0); cuts.push({ t: time(v), beat: (time(v + meta.bar) - time(v)) / (meta.bar % 3 ? 4 : 3) }); }
   return { ...meta, cuts, notes: all.map(n => ({ t: time(n.at), dur: time(n.at + n.len) - time(n.at), midi: n.midi, vel: n.vel, ...(n.voice && { voice: n.voice, back: true }) })) }; // notes with their own voice are backing: heard, but not bounced on
 }
 
@@ -146,22 +146,25 @@ export function hitsFromNotes(notes, minGap = 0.11) {
 }
 
 /**
- * Lets the music breathe: between phrases everything pauses for a bar or so, and the marble rides a rail through the
- * silence. Built-in songs know where their phrases end; for MIDI the best resting places are guessed from long notes.
+ * Lets the music breathe: now and then a phrase's last note is held about a beat longer, just enough for the marble to
+ * ride a short rail. The music never stops. Built-in songs know where their phrases end; for MIDI the best resting places are guessed from long notes.
  */
 export function breathe(notes, cuts, amount) {
   if (amount <= 0 || notes.length < 8) return notes;
-  const hits = hitsFromNotes(notes), first = hits[0].t, end = hits.at(-1).t, apart = 13 - 10 * amount;
+  const hits = hitsFromNotes(notes), first = hits[0].t, end = hits.at(-1).t, apart = 24 - 20 * amount;
   if (!cuts) {
     const gaps = hits.slice(1).map((h, i) => h.t - hits[i].t), beat = [...gaps].sort((a, b) => a - b)[gaps.length >> 1];
     cuts = [];
     for (let from = first + apart * 0.7; from < end - 1.5; from += apart) {
       let best = null; // a long note before, and a strong one to land on
       for (let i = 1; i < hits.length; i++) if (hits[i].t >= from && hits[i].t < from + apart * 0.6) { const score = Math.min(4, gaps[i - 1] / beat) + (hits[i].count > 1 ? 0.7 : 0) + hits[i].vel; if (!best || score > best.score) best = { score, t: hits[i].t }; }
-      if (best) cuts.push({ t: best.t, bar: Math.min(2, Math.max(0.4, beat * 4)) });
+      if (best) cuts.push({ t: best.t, beat: Math.min(0.6, Math.max(0.25, beat * 2)) });
     }
   }
   const rests = []; let last = first;
-  for (const c of cuts) if (c.t - last >= apart * 0.8 && end - c.t > 1) { rests.push({ t: c.t, d: c.bar * Math.max(1, Math.round(1.9 / c.bar)) }); last = c.t; }
-  return notes.map(n => { let add = 0; for (const r of rests) if (n.t >= r.t - 0.02) add += r.d; return { ...n, t: n.t + add }; }).sort((a, b) => a.t - b.t);
+  for (const c of cuts) if (c.t - last >= apart * 0.8 && end - c.t > 1) {
+    const had = c.t - Math.max(...hits.filter(h => h.t < c.t - 0.02).map(h => h.t)), d = c.beat * Math.max(0, Math.ceil((0.62 - had) / c.beat - 0.01)); // whole beats, so the pulse carries on
+    if (d) rests.push({ t: c.t, d }); last = c.t;
+  }
+  return notes.map(n => { let add = 0; for (const r of rests) if (n.t >= r.t - 0.02) add += r.d; const held = rests.find(r => n.t < r.t - 0.02 && n.t + n.dur > r.t - 0.05); return { ...n, t: n.t + add, dur: n.dur + (held?.d ?? 0) }; }).sort((a, b) => a.t - b.t);
 }

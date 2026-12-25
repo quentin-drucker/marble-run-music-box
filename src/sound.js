@@ -106,13 +106,6 @@ function tick(out, t, vel) {
   g.gain.setValueAtTime(0.55 * (0.4 + vel), t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.045);
   s.connect(b).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + 0.06);
 }
-function rumble(out, t, end) {
-  if (end - t < 0.08) return;
-  const s = new AudioBufferSourceNode(ctx, { buffer: noise, loop: true }), g = new GainNode(ctx, { gain: 0 });
-  const b = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 520, Q: 1.1 });
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, Math.min(end - 0.03, t + 0.12)); g.gain.setValueAtTime(0.16, end - 0.03); g.gain.linearRampToValueAtTime(0, end);
-  s.connect(b).connect(g).connect(out); s.start(t); s.stop(end + 0.01);
-}
 export function playNote(voice, midi) { wake(); strike(music, voice === 'song' ? 'box' : voice, ctx.currentTime + 0.005, midi, 0.9, 0.3); }
 
 /** Starts song + marble sounds from song time `at`. `speed` slows or hurries the whole performance. */
@@ -121,9 +114,9 @@ export function start(song, track, at, voice, speed = 1) {
   const bus = new GainNode(ctx), ring = new GainNode(ctx), knock = new GainNode(ctx), bell = new GainNode(ctx);
   ring.gain.value = 1 - 0.4 * levels.keys; bell.connect(chime); bus.connect(music); bus.connect(wet); ring.connect(music); knock.connect(marble);
   const begin = ctx.currentTime + 0.05, clock = t => begin + (t - at) / rate;
-  run = { song, track, voice, bus, ring, knock, bell, clock, begin, at, n: 0, h: 0, r: 0, view: at };
+  run = { song, track, voice, bus, ring, knock, bell, clock, begin, at, n: 0, h: 0, view: at };
   const late = (list, key) => lastBefore(list, at - 1e-4, key) + 1;
-  run.n = song.score ? late(song.score, 't') : 0; run.h = late(track.tiles, 't'); run.r = late(track.rails, 't0');
+  run.n = song.score ? late(song.score, 't') : 0; run.h = late(track.tiles, 't');
   if (song.buffer && at < song.buffer.duration) {
     run.src = new AudioBufferSourceNode(ctx, { buffer: song.buffer, playbackRate: rate });
     run.src.connect(ring); run.src.start(clock(Math.max(0, at)), Math.max(0, at));
@@ -149,7 +142,6 @@ function pump() {
     const midi = q.pitch + (q.tune ?? 0) + (song.buffer ? 12 * Math.log2(rate) : 0);
     if (song.buffer && run.voice === 'song') join(bell, when(q.t), q, midi, q.ring / rate); else if (!(q.tone < 0.3)) ping(bell, run.voice, when(q.t), midi, song.buffer ? q.vel : q.vel * 0.5);
   }
-  for (; run.r < track.rails.length && track.rails[run.r].t0 < until; run.r++) rumble(knock, when(track.rails[run.r].t0), clock(track.rails[run.r].t1));
 }
 export const pause = () => ctx?.suspend();
 export const resume = () => ctx?.resume();
