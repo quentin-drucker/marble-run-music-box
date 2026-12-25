@@ -1,0 +1,117 @@
+// Everything you hear, scheduled ahead on the audio clock. That clock also drives the picture.
+import { lastBefore } from './track.js';
+
+export const VOICES = { marimba: 'Marimba', box: 'Music box', glass: 'Glass bells', chip: '8-bit' };
+let ctx, music, chime, marble, wet, noise, run = null;
+export const levels = { music: 0.8, marble: 0.5, chimeAlong: false };
+
+export function wake() {
+  if (!ctx) {
+    ctx = new AudioContext({ latencyHint: 'interactive' });
+    const squash = new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 4, attack: 0.004, release: 0.2 });
+    squash.connect(ctx.destination);
+    music = new GainNode(ctx); chime = new GainNode(ctx); marble = new GainNode(ctx);
+    for (const g of [music, chime, marble]) g.connect(squash);
+    const len = ctx.sampleRate * 2.2, room = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = room.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2; }
+    wet = new GainNode(ctx, { gain: 0.22 });
+    wet.connect(new ConvolverNode(ctx, { buffer: room })).connect(music);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const n = noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+    setInterval(pump, 120); // keeps feeding notes when the tab is hidden and frames stop
+    applyLevels();
+  }
+  return ctx;
+}
+export function applyLevels() {
+  if (!ctx) return;
+  music.gain.setTargetAtTime(levels.music ** 2 * 1.2, ctx.currentTime, 0.03);
+  chime.gain.setTargetAtTime(levels.music ** 2, ctx.currentTime, 0.03);
+  marble.gain.setTargetAtTime(levels.marble ** 2, ctx.currentTime, 0.03);
+}
+
+function tone(out, type, freq, t, peak, decay, attack = 0.002) {
+  if (freq > 16000) return;
+  const g = new GainNode(ctx, { gain: 0 }), o = new OscillatorNode(ctx, { type, frequency: freq });
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(peak * 0.001, t + attack + decay);
+  o.connect(g).connect(out); o.start(t); o.stop(t + attack + decay + 0.02);
+}
+/** One struck note. Bars ring at the overtones of real tuned bars, not a plucked string's. */
+function strike(out, voice, t, midi, vel, dur) {
+  const f = 440 * 2 ** ((midi - 69) / 12), long = 2 ** ((69 - midi) / 24), a = vel * 0.3;
+  if (voice === 'marimba') {
+    tone(out, 'sine', f, t, a * 1.25, 1.1 * long); tone(out, 'sine', f * 3.98, t, a * 0.34 * vel, 0.28 * long, 0.001); tone(out, 'sine', f * 9.9, t, a * 0.13 * vel, 0.07, 0.001);
+  } else if (voice === 'box') {
+    const up = f * 2;
+    tone(out, 'sine', up, t, a * 0.75, 1.9 * long, 0.001); tone(out, 'triangle', f, t, a * 0.35, 0.9 * long, 0.001); tone(out, 'sine', up * 5.4, t, a * 0.1, 0.22, 0.001);
+  } else if (voice === 'glass') {
+    tone(out, 'sine', f, t, a * 0.85, 2.1 * long, 0.003); tone(out, 'sine', f * 1.004, t, a * 0.3, 2.4 * long, 0.01); tone(out, 'sine', f * 2.756, t, a * 0.3, 0.9 * long, 0.001); tone(out, 'sine', f * 5.404, t, a * 0.12, 0.35, 0.001);
+  } else {
+    const soft = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: Math.min(9000, f * 7) });
+    soft.connect(out);
+    const len = Math.min(1.4, Math.max(0.16, dur * 1.3));
+    if (midi < 57) tone(soft, 'triangle', f, t, a * 1.2, len); else { tone(soft, 'square', f, t, a * 0.36, len); tone(soft, 'square', f * 1.003, t, a * 0.18, len); }
+  }
+}
+function tick(out, t, vel) {
+  const s = new AudioBufferSourceNode(ctx, { buffer: noise }), g = new GainNode(ctx, { gain: 0 });
+  const b = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 2300 + Math.random() * 900, Q: 2.4 });
+  g.gain.setValueAtTime(0.55 * (0.4 + vel), t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.045);
+  s.connect(b).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + 0.06);
+}
+function rumble(out, t, end) {
+  if (end - t < 0.08) return;
+  const s = new AudioBufferSourceNode(ctx, { buffer: noise, loop: true }), g = new GainNode(ctx, { gain: 0 });
+  const b = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 520, Q: 1.1 });
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, Math.min(end - 0.03, t + 0.12)); g.gain.setValueAtTime(0.16, end - 0.03); g.gain.linearRampToValueAtTime(0, end);
+  s.connect(b).connect(g).connect(out); s.start(t); s.stop(end + 0.01);
+}
+export function playNote(voice, midi) { wake(); strike(music, voice, ctx.currentTime + 0.005, midi, 0.9, 0.3); }
+
+/** Starts song + marble sounds from song time `at`. */
+export function start(song, track, at, voice) {
+  stop(); wake();
+  const bus = new GainNode(ctx), ring = new GainNode(ctx), knock = new GainNode(ctx);
+  bus.connect(song.buffer ? chime : music); bus.connect(wet); ring.connect(music); knock.connect(marble);
+  const zero = ctx.currentTime + 0.08 - at;
+  run = { song, track, voice, bus, ring, knock, zero, n: 0, h: 0, r: 0, view: at };
+  const late = (list, key) => lastBefore(list, at - 1e-4, key) + 1;
+  run.n = song.notes ? late(song.notes, 't') : 0; run.h = late(track.tiles, 't'); run.r = late(track.rails, 't0');
+  if (song.buffer && at < song.buffer.duration) {
+    run.src = new AudioBufferSourceNode(ctx, { buffer: song.buffer });
+    run.src.connect(ring); run.src.start(zero + Math.max(0, at), Math.max(0, at));
+  }
+  pump();
+}
+export function stop() {
+  if (!run) return;
+  const { bus, ring, knock } = run, t = ctx.currentTime;
+  for (const g of [bus, ring, knock]) { g.gain.setTargetAtTime(0, t, 0.012); setTimeout(() => g.disconnect(), 150); }
+  run = null;
+}
+function pump() {
+  if (!run || ctx.state !== 'running') return;
+  const { song, track, zero, bus, knock } = run, until = ctx.currentTime + 1.3 - zero, now = ctx.currentTime;
+  const when = t => Math.max(now, zero + t);
+  if (song.notes) for (; run.n < song.notes.length && song.notes[run.n].t < until; run.n++) { const q = song.notes[run.n]; strike(bus, run.voice, when(q.t), q.midi, q.vel, q.dur); }
+  for (; run.h < track.tiles.length && track.tiles[run.h].t < until; run.h++) {
+    const q = track.tiles[run.h];
+    tick(knock, when(q.t), q.vel);
+    if (song.buffer && levels.chimeAlong) strike(bus, run.voice, when(q.t), q.pitch, q.vel, 0.3);
+  }
+  for (; run.r < track.rails.length && track.rails[run.r].t0 < until; run.r++) rumble(knock, when(track.rails[run.r].t0), zero + track.rails[run.r].t1);
+}
+export const pause = () => ctx?.suspend();
+export const resume = () => ctx?.resume();
+
+/** Song time as it is heard right now, smoothed because the audio clock ticks in coarse steps. */
+export function songTime(dt) {
+  if (!run) return null;
+  const heard = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - run.zero;
+  if (ctx.state === 'running') run.view += dt;
+  const off = heard - run.view;
+  run.view += Math.abs(off) > 0.09 ? off : off * 0.08;
+  return run.view;
+}
+export const drift = () => run ? ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - run.zero - run.view : 0;
