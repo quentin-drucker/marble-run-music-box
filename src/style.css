@@ -92,5 +92,15 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bord
 }
 @media (max-height: 560px) { #panel { max-height: 52vh; overflow-y: auto; } #hint { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* Dragging a file over the page */
+#lens::after { content: 'Drop it to build its marble run'; position: absolute; inset: 18px; display: grid; place-items: center; border: 4px dashed var(--accent); border-radius: 22px; background: #0c0e1acc; font-size: clamp(22px, 4vw, 44px); font-weight: 780; letter-spacing: -.02em; text-align: center; opacity: 0; transition: opacity .2s; }
+body.over #lens { z-index: 8; } body.over #lens::after { opacity: 1; }
 /* A chosen button stays readable under the pointer */
 #tools [aria-pressed=true]:hover, #tools [aria-expanded=true]:hover, .chips [aria-checked=true]:hover, .songs [aria-current=true]:hover { background: var(--accent); }
+/* Songs: one tidy grid, with the ways to use your own music filling it out */
+#page-Songs:not([hidden]) { grid-template-columns: repeat(5, 1fr); gap: 6px; min-height: 0; align-items: stretch; }
+#page-Songs .songs, #page-Songs .own, #page-Songs .row { display: contents; }
+#page-Songs .row button { min-height: 46px; border: 2px dashed var(--soft); background: none; } #page-Songs .row button:hover { border-color: var(--accent); background: var(--raise); }
+#page-Songs #drop { order: 1; grid-column: 1 / -1; padding: 10px 14px 7px; text-align: center; } #page-Songs #drop > * { display: inline; margin-right: 8px; }
+@media (max-width: 860px) { #page-Songs:not([hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { #page-Songs:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; } #page-Songs #drop span { display: none; } }

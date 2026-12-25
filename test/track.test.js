@@ -38,7 +38,7 @@ for (const [name, gaps] of Object.entries(cases)) test(`${name}: exact contacts,
   assert.ok(clipped < 40, `${clipped} clipped samples over 8 runs`);
 });
 
-for (const s of SONGS) test(`${s.title}: roams sideways, glides, and is filmed calmly`, () => {
+for (const s of SONGS.filter(q => q.notes)) test(`${s.title}: roams sideways, glides, and is filmed calmly`, () => {
   const notes = breathe(s.notes, s.cuts, 0.55), track = buildTrack(hitsFromNotes(notes)), q = inspect(track), cam = planCamera(track, { room: [3, 1.8] });
   let h = 0, v = 0, off = [0, 0], shake = 0, raw = 0;
   for (let t = track.t0; t < track.t1 - 1; t += 0.05) {

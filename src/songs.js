@@ -119,8 +119,9 @@ const eliseTop = ['E5 D#5', eliseA, eliseEnd, eliseA, eliseTurn, eliseB, eliseA,
 const eliseLeft = ['-:2', eliseALeft, bar, eliseALeft, bar, eliseBLeft, eliseALeft, 'A2 E3 A3:4'].join(' ');
 
 export const SONGS = [
-  song({ id: 'carol', bar: 6, phrase: 24, title: 'Carol of the Bells', by: 'Mykola Leontovych', voice: 'glass' }, 0.17, [voice(carolTop, 0.8), voice(carolBass, 0.6)]),
   song({ id: 'canon', bar: 8, phrase: 32, title: 'Canon in D', by: 'Johann Pachelbel', voice: 'marimba' }, 0.165, [voice(canon + ' D5+F#5+A5:10', 0.8), voice(times(4, canonBass) + ' D3:10', 0.5)]),
+  { id: 'fashion', title: 'Fashion Upbeat', by: 'BleskSound', voice: 'marimba', file: './songs/fashion-upbeat.mp3' }, // a recording: its run is built by listening to it
+  song({ id: 'carol', bar: 6, phrase: 24, title: 'Carol of the Bells', by: 'Mykola Leontovych', voice: 'glass' }, 0.17, [voice(carolTop, 0.8), voice(carolBass, 0.6)]),
   song({ id: 'elise', bar: 6, phrase: 24, title: 'Für Elise', by: 'Ludwig van Beethoven', voice: 'box' }, 0.19, [voice(eliseTop, 0.8), voice(eliseLeft, 0.55)]),
   song({ id: 'hall', bar: 8, phrase: 32, title: 'In the Hall of the Mountain King', by: 'Edvard Grieg', voice: 'marimba' }, [0.27, 0.13], [voice(hallSong, 0.7), voice(hallSong, 0.85, 12, 96), voice(times(2, hallBass), 0.5), voice('B4+D5+F#5:2 -:2 B4+D5+F#5:2 -:2 B3+B4+B5:4', 0.9, 0, 192)]),
   song({ id: 'koro', bar: 8, phrase: 32, title: 'Korobeiniki', by: 'Russian folk song', voice: 'chip' }, 0.19, [voice([koroA, koroB, koroA].join(' '), 0.8), voice([koroBassA, koroBassB, koroBassA].join(' '), 0.45)]),

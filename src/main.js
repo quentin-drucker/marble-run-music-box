@@ -9,17 +9,18 @@ import * as sound from './sound.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = {
-  song: 'carol', loop: false,
+  song: 'canon', loop: false,
   sweep: 0.55, glide: 0.55, twists: 0.55, density: 0.5, layout: 1,
   mood: 'night', sunMoves: true, ink: 0.85, windows: 0.9, glow: 0.7, wall: 'panels',
-  impact: 0.7, rings: true, sparks: true, trail: true, dust: true, beams: true, autoHide: true, bloom: 0.5, palette: 'rainbow', keys: 'color', marbleStyle: 'glass',
+  impact: 0.7, rings: true, sparks: true, trail: true, dust: true, beams: true, autoHide: true, bloom: 0.5, palette: 'song', keys: 'touch', marbleStyle: 'glass',
   calm: 0.7, zoom: 1, lean: 0.5, quality: 'auto',
   voice: 'auto', speed: 1, music: 0.8, marble: 0.4, chimeAlong: false,
 };
-const KEY = 'marble-run-music-box-4';
+const KEY = 'marble-run-music-box-5';
 const knobs = { ...DEFAULTS };
-try { const past = JSON.parse(localStorage.getItem('marble-run-music-box-3')) ?? {}; delete past.mood; // earlier visits saved the old daylight default
-  const old = JSON.parse(localStorage.getItem(KEY)) ?? past; for (const k in DEFAULTS) if (typeof old[k] === typeof DEFAULTS[k]) knobs[k] = old[k]; } catch { /* private mode or damaged data: defaults are fine */ }
+try {
+  const read = v => JSON.parse(localStorage.getItem(v)), past = { ...(read('marble-run-music-box-4') ?? { ...read('marble-run-music-box-3'), mood: DEFAULTS.mood }), song: DEFAULTS.song, palette: DEFAULTS.palette, keys: DEFAULTS.keys }; // settings from earlier visits, with the new defaults
+  const old = read(KEY) ?? past; for (const k in DEFAULTS) if (typeof old[k] === typeof DEFAULTS[k]) knobs[k] = old[k]; } catch { /* private mode or damaged data: defaults are fine */ }
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) Object.assign(knobs, { calm: 1, lean: 0, sparks: false });
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(knobs)); } catch { /* storage blocked */ } };
 
@@ -170,7 +171,7 @@ function show() { for (const c of controls) c(); $('loop').setAttribute('aria-pr
 /** Applies every setting at once, after a reset, undo or shuffle. */
 function refresh() { save(); levels(); world.setQuality(); remake(); show(); }
 function showSong() { $('title').textContent = song.title; $('by').textContent = song.by; for (const b of document.querySelectorAll('.songs button')) b.setAttribute('aria-current', b.dataset.id === song.id); show(); }
-document.querySelector('.songs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (id) { knobs.song = id; save(); load(SONGS.find(s => s.id === id), { play: true }); } };
+document.querySelector('.songs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (id) choose(id, true); };
 
 function openPanel(name) {
   const on = Boolean(name); if (on) { tab = name; if (!$('piano').hidden) showPiano(false); }
@@ -214,6 +215,35 @@ function say(text, action) {
 // ---------- Your own music
 const paint = () => new Promise(r => setTimeout(r));
 const busy = text => { $('wait').hidden = !text; $('wait').firstElementChild.textContent = text || ''; };
+/** Turns recorded sound into {buffer, heard, hits}. */
+async function listen(data) {
+  let buffer;
+  try { buffer = await sound.wake().decodeAudioData(data); } catch { throw new Error('That file could not be read as sound. Try an MP3, WAV, M4A, OGG or MIDI file.'); }
+  if (buffer.duration > 900) throw new Error('That is longer than 15 minutes. Try a shorter piece.');
+  const flat = new OfflineAudioContext(1, Math.ceil(buffer.duration * RATE), RATE);
+  const src = new AudioBufferSourceNode(flat, { buffer }); src.connect(flat.destination); src.start();
+  const mono = (await flat.startRendering()).getChannelData(0);
+  const heard = await analyze(mono, async p => { busy(`Listening for notes, ${Math.round((p || 0) * 100)}%`); await paint(); });
+  const hits = pickHits(heard, knobs.density);
+  if (!hits.length) throw new Error('No clear notes or beats were heard in that recording.');
+  busy('Building the run'); await paint();
+  return { buffer, heard, hits };
+}
+/** Opens a built-in song. The recorded one is downloaded the first time it is chosen. */
+let asked = 0;
+async function choose(id, play) {
+  const s = SONGS.find(q => q.id === id) ?? SONGS[0], mine = ++asked;
+  if (s.file && !s.heard) {
+    if (mode === 'playing') hold();
+    busy('Fetching the song');
+    try {
+      const got = await fetch(s.file).catch(() => null); if (!got?.ok) throw new Error('That song could not be downloaded. Check your connection and try again.');
+      Object.assign(s, await listen(await got.arrayBuffer()));
+    } catch (e) { say(e.message); if (!song) choose(SONGS[0].id); return; } finally { busy(''); }
+    if (mine !== asked) return;
+  } else if (s.heard) s.hits = pickHits(s.heard, knobs.density);
+  knobs.song = s.id; save(); load(s, { play });
+}
 async function takeFile(file, title = file.name.replace(/\.[^.]+$/, '')) {
   if (mode === 'playing') hold();
   busy('Reading the file');
@@ -222,19 +252,7 @@ async function takeFile(file, title = file.name.replace(/\.[^.]+$/, '')) {
     if (/\.midi?$/i.test(file.name || '') || new TextDecoder().decode(data.slice(0, 4)) === 'MThd') {
       busy('Building the run'); await paint();
       load({ ...base, notes: parseMidi(data) }, { play: true });
-    } else {
-      let buffer;
-      try { buffer = await sound.wake().decodeAudioData(data); } catch { throw new Error('That file could not be read as sound. Try an MP3, WAV, M4A, OGG or MIDI file.'); }
-      if (buffer.duration > 900) throw new Error('That is longer than 15 minutes. Try a shorter piece.');
-      const flat = new OfflineAudioContext(1, Math.ceil(buffer.duration * RATE), RATE);
-      const src = new AudioBufferSourceNode(flat, { buffer }); src.connect(flat.destination); src.start();
-      const mono = (await flat.startRendering()).getChannelData(0);
-      const heard = await analyze(mono, async p => { busy(`Listening for notes, ${Math.round((p || 0) * 100)}%`); await paint(); });
-      const hits = pickHits(heard, knobs.density);
-      if (!hits.length) throw new Error('No clear notes or beats were heard in that recording.');
-      busy('Building the run'); await paint();
-      load({ ...base, buffer, heard, hits }, { play: true });
-    }
+    } else load({ ...base, ...await listen(data) }, { play: true });
     openPanel(null);
   } catch (e) { say(e.message); } finally { busy(''); }
 }
@@ -293,7 +311,7 @@ stage.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e
 stage.addEventListener('dblclick', () => Object.assign(world.aim, { yaw: 0, pitch: 0, zoom: 1 }));
 
 levels(); show();
-load(SONGS.find(s => s.id === knobs.song) ?? SONGS[0]);
+load(SONGS[0]); if (knobs.song !== SONGS[0].id) choose(knobs.song);
 requestAnimationFrame(loop);
 // For automated checks only
 window.__run = { seek, go, knobs, takeFile, world, sound, state: () => ({ mode, at, end: song.end, t0: track.t0, tiles: track.tiles.length, title: song.title }), track: () => track };

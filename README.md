@@ -14,7 +14,7 @@ A 3D marble run that builds itself from any song. Every note becomes a xylophone
 - **Play with it live:** slow motion, lights out, underwater and echo, all while the song runs.
 - **Tune everything:** Settings has tabs for the track, light, effects, camera and sound. *Surprise me* mixes a new combination, and *Reset* brings back the defaults. Both can be undone.
 
-The keys are glossy plastic, colored by note. The studio is dark by default, lit by moonlight, the keys and the marble. Under Light you can switch to day or dusk, or choose Auto, which starts in white daylight and falls into night as the song builds.
+The keys are glossy ivory plastic, and each one takes on its color when the marble touches it. The colors follow the mood of the song. Under Effects you can keep the keys colorful all the time, or pick Rainbow, Random, Candy or Neon. The studio is dark by default, lit by moonlight, the keys and the marble. Under Light you can switch to day or dusk, or choose Auto, which starts in white daylight and falls into night as the song builds.
 
 | Control | Action |
 |---|---|
@@ -43,6 +43,6 @@ npm run dev
 npm test
 ```
 
-Built with [three.js](https://threejs.org) and the [Epilogue](https://fontsource.org/fonts/epilogue) typeface. All models, textures and sounds are made in code. The classical and folk melodies are in the public domain.
+Built with [three.js](https://threejs.org) and the [Epilogue](https://fontsource.org/fonts/epilogue) typeface. All models, textures and sounds are made in code, except the recording *Fashion Upbeat* by BleskSound, from [Pixabay](https://pixabay.com/music/) under the Pixabay Content License. The classical and folk melodies are in the public domain.
 
 The visual style is inspired by marble music animations from [Animated By Tamzid](https://www.youtube.com/shorts/2iuU3cR3Kds), [bkblend](https://www.youtube.com/shorts/BhhN5HFHqLA) and [Marvin Blend 2](https://www.youtube.com/watch?v=4GWJX5_FXbY).
