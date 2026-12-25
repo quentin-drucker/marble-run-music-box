@@ -32,7 +32,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(knobs)); } c
 const world = createWorld($('stage'), knobs);
 let song, track, mode = 'ready', at = 0; // ready | playing | paused | done
 const live = { slow: false, night: false };
-const voice = () => knobs.voice !== 'auto' ? knobs.voice : song.voice;
+const voice = () => knobs.voice !== 'auto' ? knobs.voice : song.buffer ? 'song' : song.voice;
 const speed = () => knobs.speed * (live.slow ? 0.4 : 1);
 const begin = () => sound.start(song, track, at, voice(), speed());
 

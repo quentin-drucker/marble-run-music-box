@@ -85,3 +85,20 @@ test('audio: held, wavering chords get a key when they start, and none while the
   for (const s of starts) assert.ok(near(s, hits.map(h => h.t)), `the note at ${s} s has a key`);
   const extra = hits.filter(h => !near(h.t, starts)); assert.ok(extra.length <= 1, `${extra.length} keys on nothing new: ${extra.map(h => h.t.toFixed(2))}`);
 });
+
+test('audio: keys follow a recording that is off standard pitch, through loud drums and a key change', async () => {
+  const chords = [[57, 60, 64, 67], [53, 57, 60, 64], [60, 64, 67], [63, 66, 70], [59, 63, 66], [66, 70, 73]], bar = 2, x = new Float32Array(RATE * bar * 6);
+  for (const cents of [35, -45]) {
+    x.fill(0); let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 1073741824 - 1;
+    chords.forEach((c, b) => c.forEach(m => { const f = 440 * 2 ** ((m + cents / 100 - 69) / 12); for (let i = 0; i < bar * RATE; i++) { const t = i / RATE; x[b * bar * RATE + i] += 0.05 * Math.min(1, t / 0.006, (bar - t) / 0.05) * Math.exp(-t) * (Math.sin(6.28318 * f * t) + 0.3 * Math.sin(12.56637 * f * t)); } }));
+    for (let t = 0.5; t < bar * 6 - 0.3; t += 1) for (let i = 0; i < 4000; i++) x[Math.round(t * RATE) + i] += 0.35 * (0.7 * rnd() + 0.5 * Math.sin(6.28318 * 187 * i / RATE)) * Math.exp(-22 * i / RATE);
+    const hits = pickHits(await analyze(x)), good = hits.filter(h => chords[Math.min(5, Math.floor((h.t + 0.05) / bar))].some(m => (m - h.pitch) % 12 === 0));
+    assert.ok(hits.length >= 10); assert.ok(good.length >= hits.length * 0.9, `${good.length} of ${hits.length} fit the chord`);
+    assert.ok(Math.abs(hits[0].tune * 100 - cents) < 6, `tuning ${hits[0].tune * 100} for ${cents}`);
+  }
+});
+
+test('audio: drums with no notes in them give keys that knock instead of ringing', async () => {
+  let seed = 9; const x = new Float32Array(RATE * 8); for (let t = 0.3; t < 7.6; t += 0.5) for (let i = 0; i < 4000; i++) { seed = seed * 16807 % 2147483647; x[Math.round(t * RATE) + i] += 0.5 * (seed / 1073741824 - 1) * Math.exp(-i / 700); }
+  const hits = pickHits(await analyze(x)); assert.ok(hits.length > 10); assert.ok(hits.every(h => h.tone < 0.3), `${hits.map(h => h.tone.toFixed(2))}`);
+});

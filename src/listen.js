@@ -113,13 +113,8 @@ function onsets(heard, density, ease, strict = density) {
  * Gives each onset its strongest new pitch. With `proof`, drops the ones where nothing new starts: a held chord
  * shimmers and a record crackles all the time, but a real note rises well above what was sounding, or bursts.
  */
-function name({ x, peak }, keep, loud, proof = 0) {
-  const win = hann(BIG), re = new Float32Array(BIG), im = new Float32Array(BIG);
-  const spectrum = start => {
-    for (let i = 0; i < BIG; i++) { re[i] = (x[start + i] || 0) / peak * win[i]; im[i] = 0; }
-    fft(re, im);
-    return Float32Array.from({ length: BIG / 2 }, (_, k) => Math.sqrt(Math.hypot(re[k], im[k])));
-  };
+function name(heard, keep, loud, proof = 0) {
+  const spectrum = lens(heard), tune = heard.tune ??= tuning(heard, spectrum);
   const found = keep.flatMap(o => {
     const at = Math.round(o.t * RATE), now = spectrum(at), before = spectrum(at - BIG);
     if (proof) {
@@ -129,32 +124,70 @@ function name({ x, peak }, keep, loud, proof = 0) {
     }
     let best = 60, top = -1;
     for (let m = LOW; m <= HIGH; m++) {
-      let sum = 0; const f0 = 440 * 2 ** ((m - 69) / 12) * BIG / RATE;
+      let sum = 0; const f0 = 440 * 2 ** ((m + tune - 69) / 12) * BIG / RATE;
       for (let h = 1, w = 1; h <= 5; h++, w *= 0.7) {
         const k = Math.round(f0 * h);
         if (k < BIG / 2 - 1) sum += w * Math.max(0, Math.max(now[k - 1], now[k], now[k + 1]) - 0.6 * Math.max(before[k - 1], before[k], before[k + 1]));
       }
       if (sum > top) { top = sum; best = m; }
     }
-    const chroma = new Float32Array(12); // which of the twelve notes are sounding, whatever their octave
-    for (let k = Math.ceil(130 * BIG / RATE); k < 2100 * BIG / RATE; k++) {
-      if (now[k] <= now[k - 1] || now[k] < now[k + 1]) continue;
-      const bend = (now[k - 1] - now[k + 1]) / (2 * (now[k - 1] - 2 * now[k] + now[k + 1]) || 1);
-      chroma[Math.round(69 + 12 * Math.log2((k + bend) * RATE / BIG / 440)) % 12] += now[k] ** 2;
-    }
-    return { t: o.t, pitch: best, vel: Math.min(1, 0.35 + 0.65 * o.s / loud), count: 1, chroma };
+    // Which of the twelve notes are sounding, whatever their octave. A drum is gone a moment later, a note is not.
+    const chroma = new Float32Array(12), later = spectrum(at + BIG / 2); let held = 0, all = 1e-9;
+    for (let k = Math.ceil(130 * BIG / RATE); k < 2100 * BIG / RATE; k++) all += now[k] ** 2;
+    for (const [m, e, k] of peaks(now)) { const v = Math.min(e, Math.max(later[k - 1], later[k], later[k + 1]) ** 2); held += v; chroma[(Math.round(m - tune) + 120) % 12] += v < e * 0.3 ? v * 0.1 : v; }
+    return { t: o.t, pitch: best, vel: Math.min(1, 0.35 + 0.65 * o.s / loud), count: 1, chroma, held: held / all, now };
   });
-  return inTune(found);
+  return inTune(found, tune);
 }
 
-/** The keys sound along with the recording, so each one must fit it: a note that is sounding right then, in the song's key. */
-function inTune(hits) {
-  const all = new Float32Array(12), MAJOR = [0, 2, 4, 5, 7, 9, 11];
-  for (const h of hits) { const top = Math.max(...h.chroma) || 1; h.chroma.forEach((v, i) => { all[i] += v / top; }); }
-  const fit = r => MAJOR.reduce((s, d) => s + all[(r + d) % 12], 0), root = [...all.keys()].reduce((a, b) => fit(b) > fit(a) ? b : a), scale = new Set(MAJOR.map(d => (root + d) % 12));
-  return hits.map(({ chroma, ...h }) => {
-    const score = m => chroma[m % 12] * (scale.has(m % 12) ? 1 : 0.35), top = Math.max(...Array.from({ length: 12 }, (_, i) => score(i)));
-    if (top > 0 && score(h.pitch) < top * 0.5) for (let d = 1; d <= 6; d++) { const m = [h.pitch + d, h.pitch - d].filter(q => score(q) >= top * 0.5).sort((a, b) => score(b) - score(a))[0]; if (m) { h.pitch = m; break; } }
-    return h;
+/** Spectrum (square root of magnitude) of the moment starting at a sample. */
+function lens({ x, peak }) {
+  const win = hann(BIG), re = new Float32Array(BIG), im = new Float32Array(BIG);
+  return start => {
+    for (let i = 0; i < BIG; i++) { re[i] = (x[start + i] || 0) / peak * win[i]; im[i] = 0; }
+    fft(re, im);
+    return Float32Array.from({ length: BIG / 2 }, (_, k) => Math.sqrt(Math.hypot(re[k], im[k])));
+  };
+}
+/** The clear tones in a spectrum: [pitch with its fraction, strength, bin]. */
+function peaks(now) {
+  const out = [];
+  for (let k = Math.ceil(130 * BIG / RATE); k < 2100 * BIG / RATE; k++) {
+    if (now[k] <= now[k - 1] || now[k] < now[k + 1]) continue;
+    const [a, b, c] = [now[k - 1], now[k], now[k + 1]].map(v => Math.log(v + 1e-9)), bend = (a - c) / (2 * (a - 2 * b + c) || 1);
+    out.push([69 + 12 * Math.log2((k + bend) * RATE / BIG / 440), now[k] ** 2, k]);
+  }
+  return out;
+}
+/** How far the whole recording sits from standard pitch, in semitones (-0.5 to 0.5). Many records are not at A = 440. */
+function tuning({ x }, spectrum) {
+  let re = 0, im = 0;
+  for (let i = 0; i < 160; i++) {
+    const list = peaks(spectrum(Math.floor(x.length * (i + 0.5) / 160))), top = Math.max(1e-9, ...list.map(p => p[1]));
+    for (const [m, e] of list) if (e > top * 0.1) { re += e / top * Math.cos(2 * Math.PI * m); im += e / top * Math.sin(2 * Math.PI * m); }
+  }
+  return re || im ? Math.atan2(im, re) / (2 * Math.PI) : 0;
+}
+
+/**
+ * The keys sound along with the recording, so each one must fit it: a note that is sounding right then, in the key the
+ * music is in around that moment, at the recording's own tuning, and no longer than that note belongs.
+ */
+function inTune(hits, tune) {
+  const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+  hits.forEach((h, i) => {
+    const all = new Float32Array(12); // the key can change, so only the music nearby counts
+    for (let j = i; j >= 0 && h.t - hits[j].t < 10; j--) add(hits[j]); for (let j = i + 1; j < hits.length && hits[j].t - h.t < 10; j++) add(hits[j]);
+    function add(q) { const top = Math.max(...q.chroma) || 1; q.chroma.forEach((v, n) => { all[n] += v / top; }); }
+    const fit = r => MAJOR.reduce((s, d) => s + all[(r + d) % 12], 0), root = [...all.keys()].reduce((a, b) => fit(b) > fit(a) ? b : a), scale = new Set(MAJOR.map(d => (root + d) % 12));
+    const score = m => h.chroma[m % 12] * (scale.has(m % 12) ? 1 : 0.35), top = Math.max(...Array.from({ length: 12 }, (_, n) => score(n)));
+    if (top > 0 && score(h.pitch) < top * 0.75) for (let d = 1; d <= 6; d++) { const m = [h.pitch + d, h.pitch - d].filter(q => score(q) >= top * 0.75).sort((a, b) => score(b) - score(a))[0]; if (m) { h.pitch = m; break; } }
+  });
+  return hits.map(({ chroma, now, held, ...h }, i) => {
+    let ring = 2; // seconds until the music moves to something this note clashes with
+    for (let j = i + 1; j < hits.length && hits[j].t - h.t < 2; j++) if (hits[j].chroma[h.pitch % 12] < 0.15 * Math.max(...hits[j].chroma)) { ring = hits[j].t - h.t; break; }
+    const f = 440 * 2 ** ((h.pitch + tune - 69) / 12) * BIG / RATE, part = n => { const k = Math.round(f * n); return k < BIG / 2 - 1 ? Math.max(now[k - 1], now[k], now[k + 1]) ** 2 : 0; };
+    const tint = [2, 3, 4, 5].map(n => Math.min(0.7, part(n) / (part(1) || 1) / n ** 0.5)); // how bright the song's own note is
+    return { ...h, tune, ring, tint, tone: Math.min(1, held / 0.25) };
   });
 }

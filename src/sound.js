@@ -57,6 +57,16 @@ function ping(out, voice, t, pitch, vel) {
   strike(out, voice, t, m, v, 0.3);
   tone(out, 'sine', f * 3, t, 0.12 * v, 0.16, 0.001); tone(out, 'triangle', f * 2, t, 0.07 * v, 0.32, 0.001); tick(out, t, v * 0.5);
 }
+/**
+ * A key played along with a recording: the note at the song's own tuning, with the brightness of the song's own note.
+ * Its overtones are whole multiples, so nothing in it can sound sour. A drum hit with no note in it gets a wooden tock.
+ */
+function join(out, t, q, midi, ring) {
+  while (midi < 66.5) midi += 12; while (midi > 90.5) midi -= 12;
+  const f = 440 * 2 ** ((midi - 69) / 12), v = 0.55 + 0.45 * q.vel, clear = q.tone < 0.3 ? 0 : Math.min(1, q.tone * 1.4), long = Math.max(0.18, Math.min(1.3, ring * 1.1));
+  if (clear) { tone(out, 'sine', f, t, 0.36 * v * clear, long); q.tint.forEach((a, i) => tone(out, 'sine', f * (i + 2), t, 0.3 * v * clear * Math.max(a, [0.16, 0.05, 0.06, 0][i]), long / (i + 2), 0.001)); }
+  tick(out, t, v * (clear ? 0.5 : 1.3));
+}
 /** One struck note. Bars ring at the overtones of real tuned bars, not a plucked string's. */
 function strike(out, voice, t, midi, vel, dur) {
   const f = 440 * 2 ** ((midi - 69) / 12), long = 2 ** ((69 - midi) / 24), a = vel * 0.3;
@@ -87,7 +97,7 @@ function rumble(out, t, end) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, Math.min(end - 0.03, t + 0.12)); g.gain.setValueAtTime(0.16, end - 0.03); g.gain.linearRampToValueAtTime(0, end);
   s.connect(b).connect(g).connect(out); s.start(t); s.stop(end + 0.01);
 }
-export function playNote(voice, midi) { wake(); strike(music, voice, ctx.currentTime + 0.005, midi, 0.9, 0.3); }
+export function playNote(voice, midi) { wake(); strike(music, voice === 'song' ? 'box' : voice, ctx.currentTime + 0.005, midi, 0.9, 0.3); }
 
 /** Starts song + marble sounds from song time `at`. `speed` slows or hurries the whole performance. */
 export function start(song, track, at, voice, speed = 1) {
@@ -119,7 +129,9 @@ function pump() {
   for (; run.h < track.tiles.length && track.tiles[run.h].t < until; run.h++) {
     const q = track.tiles[run.h];
     tick(knock, when(q.t), q.vel);
-    ping(bell, run.voice, when(q.t), q.pitch, song.buffer ? q.vel : q.vel * 0.5); // the marble plays the note itself
+    // The marble plays the note itself. Slowing a recording lowers it like a record, so its keys go down with it.
+    const midi = q.pitch + (q.tune ?? 0) + (song.buffer ? 12 * Math.log2(rate) : 0);
+    if (song.buffer && run.voice === 'song') join(bell, when(q.t), q, midi, q.ring / rate); else if (!(q.tone < 0.3)) ping(bell, run.voice, when(q.t), midi, song.buffer ? q.vel : q.vel * 0.5);
   }
   for (; run.r < track.rails.length && track.rails[run.r].t0 < until; run.r++) rumble(knock, when(track.rails[run.r].t0), clock(track.rails[run.r].t1));
 }
