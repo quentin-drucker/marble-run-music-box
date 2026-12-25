@@ -113,18 +113,28 @@ input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border: 0; bord
 #page-Effects .checks { grid-column: 1 / -1; order: 2; grid-template-columns: repeat(5, auto); justify-content: space-between; }
 
 /* Songs are cards of punched paper, each with its own opening notes */
-#page-Songs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; min-height: 0; align-items: stretch; }
-#page-Songs .songs, #page-Songs .own, #page-Songs .row { display: contents; }
+#page-Songs { grid-template-columns: minmax(0, 1fr); gap: 9px; min-height: 0; align-items: stretch; }
+.songs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+/* Album covers: one bold shape each, on its own color */
+#shelf { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; }
+#shelf button { display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 6px 2px 7px; border-radius: 14px; font-size: 13.5px; font-weight: 620; line-height: 1.12; text-align: center; }
+#shelf i { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 6px 12px 12px 6px; color: #fff; background: linear-gradient(90deg, #0000004d 0 5px, #0000 5px), linear-gradient(150deg, #ffffff38, #0000 55%), var(--c); box-shadow: 0 3px 8px #04071473; transition: transform .2s; }
+#shelf svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 2.500; stroke-linecap: round; stroke-linejoin: round; }
+#shelf button:hover i { transform: translateY(-3px); } #shelf [aria-pressed=true] { background: var(--accent); color: var(--type); }
+#sleeve { display: flex; align-items: center; gap: 10px; } #sleeve h2 { font-size: 18px; font-weight: 700; white-space: nowrap; } #sleeve p { flex: 1; min-width: 0; font-size: 14px; color: var(--soft); }
+#sleeve button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 660; white-space: nowrap; box-shadow: 0 0 0 1.5px var(--line) inset; } #sleeve button:hover { background: var(--lift); } #sleeve #albumPlay { background: var(--accent); color: var(--type); box-shadow: none; } #sleeve #albumPlay:hover { background: #fff; }
+#page-Yours { grid-template-columns: minmax(0, 1fr); gap: 12px; } #page-Yours .own { display: contents; } #page-Yours .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .songs button { position: relative; display: flex; flex-direction: column; min-height: 68px; padding: 7px 11px 6px 20px; border-radius: 5px 12px 12px 5px; text-align: left; line-height: 1.18; font-weight: 670; color: var(--type); background: radial-gradient(circle at 9px 6px, var(--case) 0 2px, transparent 2.6px) 0 0 / 100% 12px, var(--paper); box-shadow: 0 2px 5px #04071466; }
 .songs span { margin-bottom: 5px; font-size: 13.5px; font-weight: 500; color: #4a5470; } .songs svg { width: 100%; height: 16px; margin-top: auto; stroke: none; fill: #2c3654; }
+.songs:has(:nth-child(11)) button { min-height: 53px; padding-block: 4px; justify-content: center; line-height: 1.12; } .songs:has(:nth-child(11)) svg { display: none; } .songs:has(:nth-child(11)) span { margin: 0; } /* a long album still fits without scrolling */
 .songs button:hover { transform: translateY(-2px); background-color: #fff; }
 .songs [aria-current=true], .songs [aria-current=true]:hover { background-color: var(--accent); } .songs [aria-current=true] span { color: #26304c; }
-#page-Songs :is(#mic, #keys) { display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; }
-#drop { order: 1; grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 6px 14px; border: 1.5px dashed #7d88a6; border-radius: 12px; cursor: pointer; }
+#page-Yours :is(#mic, #keys) { display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; }
+#drop { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 84px; padding: 6px 14px; border: 1.5px dashed #7d88a6; border-radius: 12px; cursor: pointer; }
 #drop:hover, #drop:focus-within { border-color: var(--accent); background: var(--lift); }
 #drop input { position: absolute; opacity: 0; width: 1px; height: 1px; } #drop strong { font-weight: 640; } #drop span { font-size: 14px; color: var(--soft); }
 #mic.live { background: #c9254a; color: #fff; } #pianoDone:not(:disabled) { background: var(--accent); color: var(--type); }
-#link { order: 2; grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+#link { display: flex; align-items: center; gap: 8px; }
 #url { flex: 1; min-width: 0; min-height: 44px; padding: 0 18px; border: 1.5px solid #66718f; border-radius: 22px; background: #0b0f1d; } #url::placeholder { color: var(--soft); opacity: 1; }
 #link button { min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--accent); color: var(--type); font-weight: 680; } #link button:hover { background: #fff; }
 #browse { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 22px; font-weight: 620; text-decoration: none; white-space: nowrap; box-shadow: 0 0 0 1.5px var(--line) inset; } #browse:hover { background: var(--lift); } #browse svg { width: 16px; height: 16px; }
@@ -154,7 +164,7 @@ input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border: 0; bord
 body.over #lens { z-index: 8; } body.over #lens::after { opacity: 1; }
 
 @media (max-width: 860px) {
-  #deck { grid-template-columns: auto minmax(0, 1fr) 150px; gap: 12px 14px; } #page-Songs { grid-template-columns: repeat(3, minmax(0, 1fr)); } #tools { flex-wrap: wrap; gap: 12px; } #bars { flex-basis: 100%; } #bars button { padding: 0 7px; } #more { flex: 1; } #more button { flex: 1; }
+  #deck { grid-template-columns: auto minmax(0, 1fr) 150px; gap: 12px 14px; } .songs { grid-template-columns: repeat(3, minmax(0, 1fr)); } #sleeve { flex-wrap: wrap; } #sleeve h2 + p { flex-basis: 60%; } #tools { flex-wrap: wrap; gap: 12px; } #bars { flex-basis: 100%; } #bars button { padding: 0 7px; } #more { flex: 1; } #more button { flex: 1; }
 }
 @media (max-width: 640px) {
   #full { display: none; }
@@ -168,8 +178,10 @@ body.over #lens { z-index: 8; } body.over #lens::after { opacity: 1; }
   .page { grid-template-columns: 1fr 1fr; gap: 12px 18px; min-height: 0; } .page fieldset, .checks { grid-column: 1 / -1; } .slide span { font-size: 14px; } .checks, #page-Effects .checks { grid-template-columns: 1fr 1fr; gap: 0 10px; } .check { font-size: 14px; min-height: 40px; }
   #page-Effects { grid-template-columns: 1fr 1fr; gap: 7px 18px; } .page legend { margin-bottom: 5px; } #pick-palette .chips, #pick-marbleStyle .chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; } #pick-palette button { flex-direction: column; gap: 5px; padding: 8px 0 6px; border-radius: 14px; font-size: 12.5px; font-stretch: 88%; line-height: 1.1; white-space: nowrap; } #pick-marbleStyle button { gap: 4px; padding: 6px 0 5px; font-size: 12.5px; font-stretch: 88%; white-space: nowrap; } #pick-marbleStyle button::before { width: 24px; height: 24px; }
   .chips button { min-height: 40px; } #page-Effects .check { min-height: 36px; }
-  #page-Songs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 5px; } .songs button { min-height: 40px; justify-content: center; padding-block: 3px; font-size: 14.5px; line-height: 1.12; } .songs span { margin: 0; font-size: 13px; } .songs svg { display: none; }
-  #page-Songs #drop { order: 0; grid-column: auto; padding: 4px 8px; text-align: center; line-height: 1.2; } #page-Songs #drop span { display: none; }
+  .songs:has(:nth-child(11)) button { min-height: 40px; } #page-Songs { gap: 7px; } .songs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 5px; }
+  #shelf { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; } #shelf button { gap: 4px; padding: 4px 0; font-size: 12.5px; font-stretch: 86%; border-radius: 10px; } #shelf i { width: 38px; height: 38px; border-radius: 4px 9px 9px 4px; } #shelf svg { width: 27px; height: 27px; }
+  #sleeve { gap: 6px; } #sleeve p { display: none; } #sleeve h2 { flex: 1; font-size: 15.5px; } #sleeve button { min-height: 40px; padding: 0 13px; font-size: 14px; } .songs button { min-height: 40px; justify-content: center; padding-block: 3px; font-size: 14.5px; line-height: 1.12; } .songs span { margin: 0; font-size: 13px; } .songs svg { display: none; }
+  #drop { flex-direction: column; gap: 3px; text-align: center; line-height: 1.25; }
   #link { flex-wrap: wrap; gap: 3px 8px; } #url { flex-basis: 200px; } #browse { order: 1; } #link small { order: 2; flex: 1; margin: 0; text-align: right; }
   #page-Queue { grid-template-rows: none; grid-template-columns: minmax(0, 1fr); gap: 10px; } #queue { grid-row: auto; grid-template-columns: minmax(0, 1fr); max-height: 38vh; } #queue button { width: 44px; min-height: 44px; }
   #ivory { height: 122px; } #piano { padding: 14px; }

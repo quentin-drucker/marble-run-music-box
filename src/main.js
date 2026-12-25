@@ -1,6 +1,7 @@
 import '@fontsource-variable/instrument-sans/wdth.css';
 import './style.css';
-import { SONGS, hitsFromNotes, breathe } from './songs.js';
+import { hitsFromNotes, breathe } from './songs.js';
+import { ALBUMS, SONGS, STARTERS } from './albums.js';
 import { parseMidi } from './midi.js';
 import { pickHits, RATE } from './listen.js';
 import { buildTrack } from './track.js';
@@ -128,7 +129,7 @@ const chips = (key, name, options, then) => ({ kind: 'chips', key, name, options
 const levels = () => { sound.levels.music = knobs.music; sound.levels.marble = knobs.marble; sound.levels.keys = knobs.keySound ? knobs.chime : 0; sound.applyLevels(); };
 const recolor = () => { world.paint(); drawStrip(); };
 const TABS = {
-  Songs: 'songs', Queue: 'queue',
+  Songs: 'songs', Yours: 'yours', Queue: 'queue',
   Track: [
     range('sweep', 'Sideways travel', remake, { late: true }), range('glide', 'Silent rail rides', remake, { late: true }), range('twists', 'Loop-the-loops', remake, { late: true }),
     range('density', 'Bounces in recordings', () => { if (!song.heard) return; const hits = pickHits(song.heard, knobs.density); if (hits.length) { song.hits = hits; remake(); } }, { late: true }),
@@ -179,13 +180,14 @@ function punched(s) {
   return `<svg viewBox="0 0 150 16" preserveAspectRatio="xMinYMid meet" aria-hidden="true">${marks.map(([t, p]) => `<circle cx="${(2 + (t - a) / (b - a) * 146).toFixed(1)}" cy="${(14 - (p - lo) / Math.max(1, hi - lo) * 12).toFixed(1)}" r="1.700"/>`).join('')}</svg>`;
 }
 for (const [name, list] of Object.entries(TABS)) {
-  const b = Object.assign(document.createElement('button'), { textContent: name, id: `tab-${name}` }); b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', `page-${name}`); b.onclick = () => openPanel(name); $('tabs').append(b);
+  const b = Object.assign(document.createElement('button'), { textContent: name === 'Yours' ? 'Your music' : name, id: `tab-${name}` }); b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', `page-${name}`); b.onclick = () => openPanel(name); $('tabs').append(b);
   const p = Object.assign(document.createElement('div'), { className: 'page', id: `page-${name}` }); p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', b.id); $('pages').append(p);
-  if (list === 'songs') p.innerHTML = `<div class="songs">${SONGS.map(s => `<button data-id="${s.id}">${s.title}<span>${s.by}</span>${punched(s)}</button>`).join('')}</div>
-    <div class="own"><label id="drop"><input id="file" type="file" multiple accept="audio/*,video/mp4,.mid,.midi,.mp3,.wav,.m4a,.ogg,.flac"><strong>Use your own songs or MIDI</strong><span>Choose files, or drop songs or a whole folder anywhere. They never leave this device.</span></label><div class="row"><button id="mic">Record the mic</button><button id="keys">Play it on keys</button></div></div>
+  if (list === 'songs') p.innerHTML = `<div id="shelf" role="group" aria-label="Albums">${ALBUMS.map(a => `<button data-album="${a.id}" style="--c:${a.color}"><i><svg viewBox="0 0 40 40" aria-hidden="true">${a.art}</svg></i>${a.title}</button>`).join('')}</div>
+    <div id="sleeve"><h2 id="albumName"></h2><p id="albumNote"></p><button id="albumPlay">Play album</button><button id="albumAdd">Add to queue</button></div><div class="songs"></div>`;
+  else if (list === 'yours') p.innerHTML = `<div class="own"><label id="drop"><input id="file" type="file" multiple accept="audio/*,video/mp4,.mid,.midi,.mp3,.wav,.m4a,.ogg,.flac"><strong>Use your own songs or MIDI</strong><span>Choose files, or drop songs or a whole folder anywhere. They never leave this device.</span></label><div class="row"><button id="mic">Record the mic</button><button id="keys">Play it on keys</button></div></div>
     <form id="link"><a id="browse" href="https://audius.co/trending/playlists" target="_blank" rel="noopener">Browse Audius<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/></svg></a><input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Audius link" placeholder="Paste an Audius playlist or song link"><button>Play link</button><small>Audius <a href="https://audius.co/legal/api-terms" target="_blank" rel="noopener">terms</a> and <a href="https://audius.co/legal/privacy-policy" target="_blank" rel="noopener">privacy</a></small></form>`;
   else if (list === 'queue') {
-    p.innerHTML = '<ol id="queue"></ol><div class="row"><button id="queueMix">Shuffle</button><button id="queueAll">Built-in songs</button></div>';
+    p.innerHTML = '<ol id="queue"></ol><div class="row"><button id="queueMix">Shuffle</button><button id="queueAll">First Spins</button></div>';
     p.append(control({ kind: 'checks', items: [check('autoNext', 'Play the next song automatically', showQueue), check('startOver', 'Start over after the last song', showQueue)] }));
   } else p.append(...list.map(control));
 }
@@ -199,20 +201,35 @@ dice.onclick = () => {
 function show() { for (const c of controls) c(); $('loop').setAttribute('aria-pressed', knobs.loop); }
 /** Applies every setting at once, after a reset, undo or shuffle. */
 function refresh() { save(); levels(); world.setQuality(); remake(); show(); }
-function showSong() { $('title').textContent = song.title; $('by').replaceChildren(song.page ? Object.assign(document.createElement('a'), { textContent: `${song.by} on Audius`, href: song.page, target: '_blank', rel: 'noopener' }) : song.by); for (const b of document.querySelectorAll('.songs button')) b.setAttribute('aria-current', b.dataset.id === song.id); show(); showQueue(); }
+function showSong() { $('title').textContent = song.title; $('by').replaceChildren(song.page ? Object.assign(document.createElement('a'), { textContent: `${song.by} on Audius`, href: song.page, target: '_blank', rel: 'noopener' }) : song.by); markSong(); show(); showQueue(); }
+// ---------- Albums
+let album = ALBUMS[0];
+function markSong() { for (const b of document.querySelectorAll('.songs button')) b.setAttribute('aria-current', b.dataset.id === song?.id); }
+function showAlbum(a) {
+  album = a; for (const b of $('shelf').children) b.setAttribute('aria-pressed', b.dataset.album === a.id);
+  $('albumName').textContent = a.title; $('albumNote').textContent = `${a.note}. ${a.songs.length} songs.`;
+  document.querySelector('.songs').innerHTML = a.songs.map(s => `<button data-id="${s.id}">${s.title}<span>${s.by}</span>${punched(s)}</button>`).join(''); markSong();
+}
+$('shelf').onclick = e => { const id = e.target.closest('button')?.dataset.album; if (id) showAlbum(ALBUMS.find(a => a.id === id)); };
+$('albumPlay').onclick = () => playAll([...album.songs], `Playing ${album.title}.`);
+$('albumAdd').onclick = () => {
+  const old = queue, fresh = album.songs.filter(s => !queue.includes(s)); if (!fresh.length) return say(`${album.title} is already in the queue.`);
+  setQueue([...queue, ...fresh]); say(`Added ${fresh.length} ${fresh.length === 1 ? 'song' : 'songs'} from ${album.title}.`, ['Undo', () => setQueue(old)]);
+};
 document.querySelector('.songs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (!id) return; const s = SONGS.find(q => q.id === id); if (queue.includes(s)) open(s); else playNow([s]); openPanel('Songs'); };
 
+const LISTS = ['Songs', 'Yours', 'Queue'];
 function openPanel(name) {
   const on = Boolean(name); if (on) { tab = name; if (!$('piano').hidden) showPiano(false); }
-  $('panel').hidden = !on; const list = tab === 'Songs' || tab === 'Queue'; $('openSongs').setAttribute('aria-expanded', on && list); $('openSettings').setAttribute('aria-expanded', on && !list); if (on) $('hint').classList.add('gone');
-  for (const k in TABS) { $(`page-${k}`).hidden = k !== tab; $(`tab-${k}`).setAttribute('aria-selected', k === tab); $(`tab-${k}`).tabIndex = k === tab ? 0 : -1; $(`tab-${k}`).hidden = list !== (k === 'Songs' || k === 'Queue'); }
+  $('panel').hidden = !on; const list = LISTS.includes(tab); $('openSongs').setAttribute('aria-expanded', on && list); $('openSettings').setAttribute('aria-expanded', on && !list); if (on) $('hint').classList.add('gone');
+  for (const k in TABS) { $(`page-${k}`).hidden = k !== tab; $(`tab-${k}`).setAttribute('aria-selected', k === tab); $(`tab-${k}`).tabIndex = k === tab ? 0 : -1; $(`tab-${k}`).hidden = list !== LISTS.includes(k); }
   dice.hidden = list; rest();
 }
 /** The marble on the rail sits under the open tab. */
 function rest() { const b = $(`tab-${tab}`); if (b.offsetWidth) bead.style.setProperty('--x', `${b.offsetLeft + b.offsetWidth / 2}px`); }
 addEventListener('resize', rest); document.fonts?.ready.then(rest);
 let lastTab = 'Track', lastList = 'Songs';
-const onList = () => tab === 'Songs' || tab === 'Queue';
+const onList = () => LISTS.includes(tab);
 $('openSongs').onclick = () => { if (onList()) lastList = tab; openPanel(!$('panel').hidden && onList() ? null : lastList); };
 $('openSettings').onclick = () => { if (!onList()) lastTab = tab; openPanel(!$('panel').hidden && !onList() ? null : lastTab); };
 $('close').onclick = () => { const b = onList() ? 'openSongs' : 'openSettings'; openPanel(null); $(b).focus(); };
@@ -236,7 +253,7 @@ flip('slow', on => { live.slow = on; resound(); }); flip('night', on => { live.n
 flip('muffle', on => { sound.live.muffle = on; sound.applyLive(); }); flip('echo', on => { sound.live.echo = on; sound.applyLive(); });
 $('reset').onclick = () => {
   const old = { knobs: { ...knobs }, song, queue }; for (const id of ['slow', 'night', 'muffle', 'echo']) if ($(id).getAttribute('aria-pressed') === 'true') $(id).click();
-  Object.assign(knobs, DEFAULTS); Object.assign(world.aim, { yaw: 0, pitch: 0, zoom: 1 }); refresh(); setQueue([...SONGS]); open(SONGS[0], false);
+  Object.assign(knobs, DEFAULTS); Object.assign(world.aim, { yaw: 0, pitch: 0, zoom: 1 }); refresh(); setQueue([...STARTERS]); showAlbum(ALBUMS[0]); open(STARTERS[0], false);
   say('Everything is back to how it started.', ['Undo', () => { Object.assign(knobs, old.knobs); refresh(); setQueue(old.queue); open(old.song, false); }]);
 };
 let hush;
@@ -282,12 +299,12 @@ function prepare(s) {
 }
 
 // ---------- The queue: what plays, and in which order
-const inOrder = () => { const q = knobs.queue.split(',').map(id => SONGS.find(s => s.id === id)).filter(Boolean); return q.length ? q : [...SONGS]; };
+const inOrder = () => { const q = knobs.queue.split(',').map(id => SONGS.find(s => s.id === id)).filter(Boolean); return q.length ? q : [...STARTERS]; };
 let queue = inOrder(), place = 0, asked = 0, ahead = null;
 const upNext = () => after(queue, song, place, knobs.startOver);
 function setQueue(list) {
   const i = queue.indexOf(song); place = i >= 0 ? i : queue.slice(0, place).filter(s => list.includes(s)).length;
-  queue = list; const ids = queue.filter(s => SONGS.includes(s)).map(s => s.id).join(); knobs.queue = ids === SONGS.map(s => s.id).join() ? '' : ids; save(); showQueue();
+  queue = list; const ids = queue.filter(s => SONGS.includes(s)).map(s => s.id).join(); knobs.queue = ids === STARTERS.map(s => s.id).join() ? '' : ids; save(); showQueue();
 }
 /** Plays a song from the queue or the list, preparing it first if needed. False if it cannot be played. */
 async function open(s, play = true) {
@@ -375,7 +392,7 @@ $('back').onclick = () => {
   if (before && before !== song) open(before); else { $('again').click(); say('That is the first song, so it starts again.'); }
 };
 $('queueMix').onclick = () => setQueue(shuffled(queue, song));
-$('queueAll').onclick = () => { const old = queue; setQueue([...SONGS]); say('The queue is back to the built-in songs.', ['Undo', () => setQueue(old)]); };
+$('queueAll').onclick = () => { const old = queue; setQueue([...STARTERS]); say('The queue is back to First Spins.', ['Undo', () => setQueue(old)]); };
 
 let recorder = null;
 $('mic').onclick = async () => {
@@ -427,7 +444,7 @@ stage.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e
 stage.addEventListener('dblclick', () => Object.assign(world.aim, { yaw: 0, pitch: 0, zoom: 1 }));
 
 levels(); show();
-load(SONGS[0]); { const s = SONGS.find(q => q.id === knobs.song); if (s && s !== SONGS[0]) open(s, false); }
+load(STARTERS[0]); { const s = SONGS.find(q => q.id === knobs.song); if (s && s !== STARTERS[0]) open(s, false); showAlbum(ALBUMS.find(a => a.songs.includes(s)) ?? ALBUMS[0]); }
 requestAnimationFrame(loop);
 // For automated checks only
 window.__run = { seek, go, knobs, takeFile, takeFiles, takeLink, queue: () => queue.map(s => s.title), advance, world, sound, state: () => ({ mode, at, end: song.end, t0: track.t0, tiles: track.tiles.length, title: song.title }), track: () => track };

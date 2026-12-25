@@ -1,7 +1,7 @@
 // Everything you hear, scheduled ahead on the audio clock. That clock also drives the picture.
 import { lastBefore } from './track.js';
 
-export const VOICES = { marimba: 'Marimba', box: 'Music box', glass: 'Glass bells', chip: '8-bit' };
+export const VOICES = { marimba: 'Marimba', box: 'Music box', glass: 'Glass bells', keys: 'Electric piano', synth: 'Synth', chip: '8-bit' };
 let ctx, music, chime, marble, wet, noise, muffle, echo, run = null, rate = 1;
 export const live = { muffle: false, echo: false };
 export const levels = { music: 0.8, marble: 0.5, keys: 0.75 };
@@ -77,6 +77,22 @@ function strike(out, voice, t, midi, vel, dur) {
     tone(out, 'sine', up, t, a * 0.75, 1.9 * long, 0.001); tone(out, 'triangle', f, t, a * 0.35, 0.9 * long, 0.001); tone(out, 'sine', up * 5.4, t, a * 0.1, 0.22, 0.001);
   } else if (voice === 'glass') {
     tone(out, 'sine', f, t, a * 0.85, 2.1 * long, 0.003); tone(out, 'sine', f * 1.004, t, a * 0.3, 2.4 * long, 0.01); tone(out, 'sine', f * 2.756, t, a * 0.3, 0.9 * long, 0.001); tone(out, 'sine', f * 5.404, t, a * 0.12, 0.35, 0.001);
+  } else if (voice === 'keys') {
+    tone(out, 'sine', f, t, a * 0.95, 1.7 * long, 0.004); tone(out, 'sine', f * 2, t, a * 0.22 * vel, 0.9 * long, 0.003); tone(out, 'sine', f * 7, t, a * 0.07 * vel, 0.12, 0.001);
+  } else if (voice === 'synth' || voice === 'pad') {
+    const pad = voice === 'pad', len = Math.max(0.12, dur), cut = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 900, Q: 1 }), g = new GainNode(ctx, { gain: 0 });
+    cut.frequency.setValueAtTime(pad ? 900 : Math.min(9000, f * 9), t); if (!pad) cut.frequency.exponentialRampToValueAtTime(Math.max(700, f * 2.2), t + Math.min(0.5, len));
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a * (pad ? 0.3 : 0.42), t + (pad ? Math.min(0.05, len / 3) : 0.005)); g.gain.setValueAtTime(a * (pad ? 0.3 : 0.42), t + len * 0.7); g.gain.linearRampToValueAtTime(0, t + len + 0.1);
+    cut.connect(g).connect(out);
+    for (const by of pad ? [0.996, 1.004] : [0.994, 1, 1.006]) { const o = new OscillatorNode(ctx, { type: 'sawtooth', frequency: f * by }); o.connect(cut); o.start(t); o.stop(t + len + 0.12); }
+  } else if (voice === 'sub') {
+    const len = Math.max(0.12, dur); tone(out, 'sine', f, t, a * 1.35, len * 2.2, 0.006); tone(out, 'triangle', f * 2, t, a * 0.4, len * 1.4, 0.004);
+  } else if (voice === 'kick') {
+    const o = new OscillatorNode(ctx, { frequency: 150 }), g = new GainNode(ctx, { gain: 0 }); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(47, t + 0.09);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel * 0.62, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.3); o.connect(g).connect(out); o.start(t); o.stop(t + 0.32);
+  } else if (voice === 'clap' || voice === 'hat') {
+    const hat = voice === 'hat', s = new AudioBufferSourceNode(ctx, { buffer: noise }), b = new BiquadFilterNode(ctx, { type: hat ? 'highpass' : 'bandpass', frequency: hat ? 7500 : 1700, Q: 0.8 }), g = new GainNode(ctx, { gain: 0 }), end = t + (hat ? 0.05 : 0.17);
+    g.gain.setValueAtTime(vel * (hat ? 0.3 : 0.75), t); g.gain.exponentialRampToValueAtTime(0.0005, end); s.connect(b).connect(g).connect(out); s.start(t, Math.random()); s.stop(end + 0.01);
   } else {
     const soft = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: Math.min(9000, f * 7) });
     soft.connect(out);
@@ -125,7 +141,7 @@ function pump() {
   const { song, track, clock, bus, knock, bell } = run, now = ctx.currentTime, ahead = document.hidden ? 1.4 : 0.35; // look further ahead when timers are throttled
   const until = run.at + (now + ahead - run.begin) * rate;
   const when = t => Math.max(now, clock(t));
-  if (song.score) for (; run.n < song.score.length && song.score[run.n].t < until; run.n++) { const q = song.score[run.n]; strike(bus, run.voice, when(q.t), q.midi, q.vel, q.dur / rate); }
+  if (song.score) for (; run.n < song.score.length && song.score[run.n].t < until; run.n++) { const q = song.score[run.n]; strike(bus, q.voice ?? run.voice, when(q.t), q.midi, q.vel, q.dur / rate); }
   for (; run.h < track.tiles.length && track.tiles[run.h].t < until; run.h++) {
     const q = track.tiles[run.h];
     tick(knock, when(q.t), q.vel);

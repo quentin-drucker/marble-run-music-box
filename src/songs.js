@@ -23,12 +23,12 @@ export const lengthOf = text => voice(text).length_;
 const times = (n, s) => Array(n).fill(s).join(' ');
 
 /** unit: seconds per grid unit, or [first, last] to speed up along the way. */
-function song(meta, unit, voices) {
+export function song(meta, unit, voices) {
   const all = voices.flat().sort((a, b) => a.at - b.at), [a, b] = Array.isArray(unit) ? unit : [unit, unit];
   const total = Math.max(...all.map(n => n.at + n.len));
   const time = u => a * u + (b - a) * u * u / (2 * total);
   const cuts = []; for (let u = meta.phrase; u < total - meta.phrase / 2; u += meta.phrase) { const v = u - (meta.pickup ?? 0); cuts.push({ t: time(v), bar: time(v + meta.bar) - time(v) }); }
-  return { ...meta, cuts, notes: all.map(n => ({ t: time(n.at), dur: time(n.at + n.len) - time(n.at), midi: n.midi, vel: n.vel })) };
+  return { ...meta, cuts, notes: all.map(n => ({ t: time(n.at), dur: time(n.at + n.len) - time(n.at), midi: n.midi, vel: n.vel, ...(n.voice && { voice: n.voice, back: true }) })) }; // notes with their own voice are backing: heard, but not bounced on
 }
 
 // ---- Für Elise (sixteenths, 6 to a bar)
@@ -137,7 +137,7 @@ export const SONGS = [
 /** Groups notes that sound together into the bounces the marble has to make. */
 export function hitsFromNotes(notes, minGap = 0.11) {
   const hits = [];
-  for (const n of [...notes].sort((a, b) => a.t - b.t || b.midi - a.midi)) {
+  for (const n of notes.filter(q => !q.back).sort((a, b) => a.t - b.t || b.midi - a.midi)) {
     const h = hits.at(-1);
     if (h && n.t - h.t < minGap) { h.pitch = Math.max(h.pitch, n.midi); h.vel = Math.max(h.vel, n.vel); h.count++; }
     else hits.push({ t: n.t, pitch: n.midi, vel: n.vel, count: 1 });

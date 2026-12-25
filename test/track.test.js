@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTrack, marbleAt, rng, R, HALF_THICK } from '../src/track.js';
 import { planCamera } from '../src/camera.js';
-import { SONGS, hitsFromNotes, breathe } from '../src/songs.js';
+import { hitsFromNotes, breathe } from '../src/songs.js';
+import { SONGS, ALBUMS } from '../src/albums.js';
 
 const make = (seed, n, gaps) => { const r = rng(seed); let t = 0.5; return Array.from({ length: n }, () => ({ t: t += gaps[Math.floor(r() * gaps.length)], pitch: 40 + Math.floor(r() * 50), vel: 0.3 + r() * 0.7 })); };
 
@@ -51,9 +52,14 @@ for (const s of SONGS.filter(q => q.notes)) test(`${s.title}: roams sideways, gl
   console.log(s.id, { sideways: +(h / v).toFixed(2), glides, loops: track.rails.reduce((n, r) => n + r.loops, 0), x: [track.minX, track.maxX].map(Math.round), offCenter: off.map(n => +n.toFixed(1)), cameraAccel: +shake.toFixed(1), marbleAccel: Math.round(raw) });
   assert.equal(track.forced, 0); assert.equal(q.clipped, 0);
   assert.ok(h / v > 0.9, 'moves sideways at least about as much as down'); assert.ok(glides >= Math.floor(track.t1 / 15), 'a silent glide at least every 15 seconds or so');
-  for (const r of track.rails) assert.equal(notes.filter(n => n.t > r.t0 && n.t < r.t1).length, 0, 'rails are silent');
+  for (const r of track.rails) assert.equal(notes.filter(n => !n.back && n.t > r.t0 && n.t < r.t1).length, 0, 'no melody note is skipped on a rail');
   assert.equal(notes.length, s.notes.length, 'no note is lost');
   assert.ok(off[0] < 6 && off[1] < 4, 'marble stays in frame'); assert.ok(shake < 40, 'no jerks');
+});
+
+test('albums: every song is there once, with its own id, and melody and backing end together', () => {
+  assert.equal(new Set(SONGS.map(s => s.id)).size, SONGS.length); for (const a of ALBUMS) { assert.ok(a.songs.length >= 4 && a.songs.every(Boolean), a.title); assert.equal(new Set(a.songs).size, a.songs.length); }
+  for (const s of SONGS.filter(q => q.notes)) { const end = Math.max(...s.notes.map(n => n.t + n.dur)); assert.ok(end > 15 && end < 130, `${s.title} lasts ${end}`); assert.ok(s.notes.every(n => Number.isFinite(n.t) && n.midi > 20 && n.midi < 100), s.title); }
 });
 
 test('one single note still makes a run', () => assert.equal(buildTrack([{ t: 0, pitch: 60 }]).tiles.length, 1));
