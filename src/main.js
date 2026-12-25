@@ -12,14 +12,16 @@ const DEFAULTS = {
   song: 'canon', loop: false,
   sweep: 0.55, glide: 0.55, twists: 0.55, density: 0.5, layout: 1,
   mood: 'night', sunMoves: true, ink: 0.85, windows: 0.9, glow: 0.7, wall: 'panels',
-  impact: 0.7, rings: true, sparks: true, trail: true, dust: true, beams: true, autoHide: true, bloom: 0.5, palette: 'song', keys: 'touch', marbleStyle: 'glass',
+  impact: 0.7, spill: true, sparks: true, trail: true, dust: true, beams: true, autoHide: true, bloom: 0.5, palette: 'song', keys: 'touch', marbleStyle: 'chrome',
   calm: 0.7, zoom: 1, lean: 0.5, quality: 'auto',
-  voice: 'auto', speed: 1, music: 0.8, marble: 0.4, chimeAlong: false,
+  voice: 'auto', speed: 1, music: 0.8, marble: 0.4, chime: 0.75,
 };
-const KEY = 'marble-run-music-box-5';
+const KEY = 'marble-run-music-box-6';
 const knobs = { ...DEFAULTS };
 try {
-  const read = v => JSON.parse(localStorage.getItem(v)), past = { ...(read('marble-run-music-box-4') ?? { ...read('marble-run-music-box-3'), mood: DEFAULTS.mood }), song: DEFAULTS.song, palette: DEFAULTS.palette, keys: DEFAULTS.keys }; // settings from earlier visits, with the new defaults
+  // Settings from earlier visits come along, except where a default has changed since
+  const read = v => JSON.parse(localStorage.getItem(v)), keep = (v, ...changed) => { const k = read(v); if (k) for (const c of changed) delete k[c]; return k; };
+  const past = keep('marble-run-music-box-5', 'marbleStyle') ?? keep('marble-run-music-box-4', 'marbleStyle', 'song', 'palette', 'keys') ?? keep('marble-run-music-box-3', 'marbleStyle', 'song', 'palette', 'keys', 'mood') ?? {};
   const old = read(KEY) ?? past; for (const k in DEFAULTS) if (typeof old[k] === typeof DEFAULTS[k]) knobs[k] = old[k]; } catch { /* private mode or damaged data: defaults are fine */ }
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) Object.assign(knobs, { calm: 1, lean: 0, sparks: false });
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(knobs)); } catch { /* storage blocked */ } };
@@ -107,7 +109,7 @@ new ResizeObserver(drawStrip).observe(strip);
 const pct = v => `${Math.round(v * 100)}%`;
 const range = (key, name, then, { min = 0, max = 1, step = 0.05, show = pct, late = false } = {}) => ({ kind: 'range', key, name, then, min, max, step, show, late });
 const chips = (key, name, options, then) => ({ kind: 'chips', key, name, options, then }), check = (key, name, then) => ({ key, name, then });
-const levels = () => { sound.levels.music = knobs.music; sound.levels.marble = knobs.marble; sound.levels.chimeAlong = knobs.chimeAlong; sound.applyLevels(); };
+const levels = () => { sound.levels.music = knobs.music; sound.levels.marble = knobs.marble; sound.levels.keys = knobs.chime; sound.applyLevels(); };
 const recolor = () => { world.paint(); drawStrip(); };
 const TABS = {
   Songs: 'songs',
@@ -123,7 +125,7 @@ const TABS = {
   Effects: [
     range('impact', 'Note impact'), range('bloom', 'Neon haze'), chips('palette', 'Colors', PALETTES, recolor), chips('marbleStyle', 'Marble', MARBLES, world.setMarble),
     chips('keys', 'Keys', { color: 'Always colorful', touch: 'Color on touch' }),
-    { kind: 'checks', items: [check('rings', 'Rings'), check('sparks', 'Sparks'), check('trail', 'Trail'), check('dust', 'Dust'), check('beams', 'Light beams')] },
+    { kind: 'checks', items: [check('spill', 'Key light on wall'), check('sparks', 'Dust off keys'), check('trail', 'Trail'), check('dust', 'Dust in the air'), check('beams', 'Light beams')] },
   ],
   Camera: [
     range('zoom', 'Distance', null, { min: 0.6, max: 1.8 }), range('calm', 'Calmness', world.plan), range('lean', 'Lean into turns'),
@@ -131,7 +133,7 @@ const TABS = {
   ],
   Sound: [
     chips('voice', 'Tiles sound like', { auto: 'Match the song', ...sound.VOICES }, () => { if (mode === 'playing') resound(); else { sound.wake(); sound.stop(); if (mode === 'paused') setMode('ready'); sound.resume(); sound.playNote(voice(), 72); } }),
-    range('music', 'Music', levels), range('marble', 'Marble knocks', levels), range('speed', 'Speed', resound, { min: 0.25, max: 1.5, show: v => `${v.toFixed(2)}×`, late: true }), { kind: 'checks', items: [check('chimeAlong', 'Chime along', () => { levels(); resound(); })] },
+    range('chime', 'Key notes', levels), range('music', 'Music', levels), range('marble', 'Marble knocks', levels), range('speed', 'Speed', resound, { min: 0.25, max: 1.5, show: v => `${v.toFixed(2)}×`, late: true }),
   ],
 };
 const controls = [];

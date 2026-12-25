@@ -14,7 +14,7 @@ A 3D marble run that builds itself from any song. Every note becomes a xylophone
 - **Play with it live:** slow motion, lights out, underwater and echo, all while the song runs.
 - **Tune everything:** Settings has tabs for the track, light, effects, camera and sound. *Surprise me* mixes a new combination, and *Reset* brings back the defaults. Both can be undone.
 
-The keys are glossy ivory plastic, and each one takes on its color when the marble touches it. The colors follow the mood of the song. Under Effects you can keep the keys colorful all the time, or pick Rainbow, Random, Candy or Neon. The studio is dark by default, lit by moonlight, the keys and the marble. Under Light you can switch to day or dusk, or choose Auto, which starts in white daylight and falls into night as the song builds.
+The keys are glossy ivory plastic, and each one takes on its color when the marble touches it. The colors follow the mood of the song. Under Effects you can keep the keys colorful all the time, or pick Rainbow, Random, Candy or Neon. The marble is polished chrome that mirrors the keys and the wall around it, and there are eight others: gold, rose copper, oil slick, art glass, galaxy, peppermint, white lamp and malachite. The studio is dark by default, lit by moonlight, the keys and the marble. Under Light you can switch to day or dusk, or choose Auto, which starts in white daylight and falls into night as the song builds.
 
 | Control | Action |
 |---|---|
@@ -31,7 +31,8 @@ The keys are glossy ivory plastic, and each one takes on its color when the marb
 2. **Track.** `src/track.js` picks a launch speed for each bounce so that gravity brings the marble to the next tile exactly on time. The tile is tilted to match the bounce. It tries many directions and backs up when a path would hit something already placed. Rails only ever fill silence. Built-in songs and MIDI files pause for a moment between phrases, and the marble rides a rail, sometimes through a loop, until the music returns. Recordings keep their own timing, so rails appear only in their real gaps. Phrases turn back and forth so the run travels sideways.
 3. **Camera.** `src/camera.js` plans the whole camera path before the song starts, so it can glide through fast bounces instead of chasing them.
 4. **Shadows.** Each object's outline is flattened onto the wall as geometry, once for the sun and once for the marble's own light. There is no shadow texture, so there are no pixels to see.
-5. **Playback.** The audio clock drives the marble's position directly, so picture and sound cannot drift apart.
+5. **Key notes.** The marble plays every key it hits. On a recording, each key gets a note that is really sounding at that moment and belongs to the song's key, and the recording steps back a little underneath. *Key notes* under Sound sets how loud they are.
+6. **Playback.** The audio clock drives the marble's position directly, so picture and sound cannot drift apart.
 
 Recordings of full bands work, but the tiles follow the strongest beats rather than one instrument.
 

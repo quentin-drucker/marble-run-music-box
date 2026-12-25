@@ -67,3 +67,11 @@ test('recordings: quiet beats inside a long gap get tiles, so no rail runs over 
   const track = buildTrack(pickHits(await analyze(x), 0)), inner = track.rails.slice(1).filter(r => r.t1 < 13);
   for (const r of inner) for (let b = 0.5; b < 13.5; b += 0.5) assert.ok(!(b > r.t0 + 0.06 && b < r.t1 - 0.06), `beat ${b} under rail ${r.t0.toFixed(2)}-${r.t1.toFixed(2)}`);
 });
+
+test('audio: keys stay in tune with the chord, even when the hits are drums', async () => {
+  const x = new Float32Array(RATE * 12), chords = [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]];
+  for (let i = 0; i < x.length; i++) for (const m of chords[Math.floor(i / RATE / 3)]) x[i] += 0.12 * Math.sin(2 * Math.PI * 440 * 2 ** ((m + 12 - 69) / 12) * i / RATE);
+  for (let t = 0.5; t < 11.9; t += 0.5) for (let i = 0; i < 2600; i++) x[Math.round(t * RATE) + i] += (Math.random() * 0.5 + 0.5 * Math.sin(i * 0.017)) * Math.exp(-i / 500);
+  const hits = pickHits(await analyze(x)), clear = hits.filter(h => h.t % 3 < 2.7), good = clear.filter(h => chords[Math.floor(h.t / 3)].some(m => m % 12 === h.pitch % 12));
+  assert.ok(clear.length > 12); assert.ok(good.length >= clear.length * 0.9, `${good.length} of ${clear.length} in the chord`);
+});

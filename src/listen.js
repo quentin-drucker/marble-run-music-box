@@ -116,7 +116,7 @@ function name({ x, peak }, keep, loud) {
     fft(re, im);
     return Float32Array.from({ length: BIG / 2 }, (_, k) => Math.sqrt(Math.hypot(re[k], im[k])));
   };
-  return keep.map(o => {
+  const found = keep.map(o => {
     const at = Math.round(o.t * RATE), now = spectrum(at), before = spectrum(at - BIG);
     let best = 60, top = -1;
     for (let m = LOW; m <= HIGH; m++) {
@@ -127,6 +127,25 @@ function name({ x, peak }, keep, loud) {
       }
       if (sum > top) { top = sum; best = m; }
     }
-    return { t: o.t, pitch: best, vel: Math.min(1, 0.35 + 0.65 * o.s / loud), count: 1 };
+    const chroma = new Float32Array(12); // which of the twelve notes are sounding, whatever their octave
+    for (let k = Math.ceil(130 * BIG / RATE); k < 2100 * BIG / RATE; k++) {
+      if (now[k] <= now[k - 1] || now[k] < now[k + 1]) continue;
+      const bend = (now[k - 1] - now[k + 1]) / (2 * (now[k - 1] - 2 * now[k] + now[k + 1]) || 1);
+      chroma[Math.round(69 + 12 * Math.log2((k + bend) * RATE / BIG / 440)) % 12] += now[k] ** 2;
+    }
+    return { t: o.t, pitch: best, vel: Math.min(1, 0.35 + 0.65 * o.s / loud), count: 1, chroma };
+  });
+  return inTune(found);
+}
+
+/** The keys sound along with the recording, so each one must fit it: a note that is sounding right then, in the song's key. */
+function inTune(hits) {
+  const all = new Float32Array(12), MAJOR = [0, 2, 4, 5, 7, 9, 11];
+  for (const h of hits) { const top = Math.max(...h.chroma) || 1; h.chroma.forEach((v, i) => { all[i] += v / top; }); }
+  const fit = r => MAJOR.reduce((s, d) => s + all[(r + d) % 12], 0), root = [...all.keys()].reduce((a, b) => fit(b) > fit(a) ? b : a), scale = new Set(MAJOR.map(d => (root + d) % 12));
+  return hits.map(({ chroma, ...h }) => {
+    const score = m => chroma[m % 12] * (scale.has(m % 12) ? 1 : 0.35), top = Math.max(...Array.from({ length: 12 }, (_, i) => score(i)));
+    if (top > 0 && score(h.pitch) < top * 0.5) for (let d = 1; d <= 6; d++) { const m = [h.pitch + d, h.pitch - d].filter(q => score(q) >= top * 0.5).sort((a, b) => score(b) - score(a))[0]; if (m) { h.pitch = m; break; } }
+    return h;
   });
 }

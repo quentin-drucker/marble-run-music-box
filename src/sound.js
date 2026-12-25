@@ -4,7 +4,7 @@ import { lastBefore } from './track.js';
 export const VOICES = { marimba: 'Marimba', box: 'Music box', glass: 'Glass bells', chip: '8-bit' };
 let ctx, music, chime, marble, wet, noise, muffle, echo, run = null, rate = 1;
 export const live = { muffle: false, echo: false };
-export const levels = { music: 0.8, marble: 0.5, chimeAlong: false };
+export const levels = { music: 0.8, marble: 0.5, keys: 0.75 };
 
 export function wake() {
   if (!ctx) {
@@ -20,7 +20,7 @@ export function wake() {
     const len = ctx.sampleRate * 2.2, room = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const d = room.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2; }
     wet = new GainNode(ctx, { gain: 0.22 });
-    wet.connect(new ConvolverNode(ctx, { buffer: room })).connect(music);
+    wet.connect(new ConvolverNode(ctx, { buffer: room })).connect(music); chime.connect(wet);
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const n = noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
     document.addEventListener('visibilitychange', pump);
@@ -32,7 +32,8 @@ export function wake() {
 export function applyLevels() {
   if (!ctx) return;
   music.gain.setTargetAtTime(levels.music ** 2 * 1.2, ctx.currentTime, 0.03);
-  chime.gain.setTargetAtTime(levels.music ** 2, ctx.currentTime, 0.03);
+  chime.gain.setTargetAtTime(levels.keys ** 2 * 1.75, ctx.currentTime, 0.03);
+  run?.ring.gain.setTargetAtTime(1 - 0.4 * levels.keys, ctx.currentTime, 0.03);
   marble.gain.setTargetAtTime(levels.marble ** 2, ctx.currentTime, 0.03);
 }
 
@@ -48,6 +49,13 @@ function tone(out, type, freq, t, peak, decay, attack = 0.002) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + attack);
   g.gain.exponentialRampToValueAtTime(peak * 0.001, t + attack + decay);
   o.connect(g).connect(out); o.start(t); o.stop(t + attack + decay + 0.02);
+}
+/** A key being hit: bright, up where the ear picks it out, with the knock of a hard mallet. */
+function ping(out, voice, t, pitch, vel) {
+  let m = pitch; while (m < 67) m += 12; while (m > 90) m -= 12;
+  const f = 440 * 2 ** ((m - 69) / 12), v = 0.55 + 0.45 * vel;
+  strike(out, voice, t, m, v, 0.3);
+  tone(out, 'sine', f * 3, t, 0.12 * v, 0.16, 0.001); tone(out, 'triangle', f * 2, t, 0.07 * v, 0.32, 0.001); tick(out, t, v * 0.5);
 }
 /** One struck note. Bars ring at the overtones of real tuned bars, not a plucked string's. */
 function strike(out, voice, t, midi, vel, dur) {
@@ -84,10 +92,10 @@ export function playNote(voice, midi) { wake(); strike(music, voice, ctx.current
 /** Starts song + marble sounds from song time `at`. `speed` slows or hurries the whole performance. */
 export function start(song, track, at, voice, speed = 1) {
   stop(); wake(); rate = speed;
-  const bus = new GainNode(ctx), ring = new GainNode(ctx), knock = new GainNode(ctx);
-  bus.connect(song.buffer ? chime : music); bus.connect(wet); ring.connect(music); knock.connect(marble);
+  const bus = new GainNode(ctx), ring = new GainNode(ctx), knock = new GainNode(ctx), bell = new GainNode(ctx);
+  ring.gain.value = 1 - 0.4 * levels.keys; bell.connect(chime); bus.connect(music); bus.connect(wet); ring.connect(music); knock.connect(marble);
   const begin = ctx.currentTime + 0.05, clock = t => begin + (t - at) / rate;
-  run = { song, track, voice, bus, ring, knock, clock, begin, at, n: 0, h: 0, r: 0, view: at };
+  run = { song, track, voice, bus, ring, knock, bell, clock, begin, at, n: 0, h: 0, r: 0, view: at };
   const late = (list, key) => lastBefore(list, at - 1e-4, key) + 1;
   run.n = song.score ? late(song.score, 't') : 0; run.h = late(track.tiles, 't'); run.r = late(track.rails, 't0');
   if (song.buffer && at < song.buffer.duration) {
@@ -98,20 +106,20 @@ export function start(song, track, at, voice, speed = 1) {
 }
 export function stop() {
   if (!run) return;
-  const { bus, ring, knock } = run, t = ctx.currentTime;
-  for (const g of [bus, ring, knock]) { g.gain.setTargetAtTime(0, t, 0.012); setTimeout(() => g.disconnect(), 150); }
+  const { bus, ring, knock, bell } = run, t = ctx.currentTime;
+  for (const g of [bus, ring, knock, bell]) { g.gain.setTargetAtTime(0, t, 0.012); setTimeout(() => g.disconnect(), 150); }
   run = null;
 }
 function pump() {
   if (!run || ctx.state !== 'running') return;
-  const { song, track, clock, bus, knock } = run, now = ctx.currentTime, ahead = document.hidden ? 1.4 : 0.35; // look further ahead when timers are throttled
+  const { song, track, clock, bus, knock, bell } = run, now = ctx.currentTime, ahead = document.hidden ? 1.4 : 0.35; // look further ahead when timers are throttled
   const until = run.at + (now + ahead - run.begin) * rate;
   const when = t => Math.max(now, clock(t));
   if (song.score) for (; run.n < song.score.length && song.score[run.n].t < until; run.n++) { const q = song.score[run.n]; strike(bus, run.voice, when(q.t), q.midi, q.vel, q.dur / rate); }
   for (; run.h < track.tiles.length && track.tiles[run.h].t < until; run.h++) {
     const q = track.tiles[run.h];
     tick(knock, when(q.t), q.vel);
-    if (song.buffer && levels.chimeAlong) strike(bus, run.voice, when(q.t), q.pitch, q.vel, 0.3);
+    ping(bell, run.voice, when(q.t), q.pitch, song.buffer ? q.vel : q.vel * 0.5); // the marble plays the note itself
   }
   for (; run.r < track.rails.length && track.rails[run.r].t0 < until; run.r++) rumble(knock, when(track.rails[run.r].t0), clock(track.rails[run.r].t1));
 }
