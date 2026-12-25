@@ -19,13 +19,13 @@ const DEFAULTS = {
   calm: 0.7, zoom: 1, lean: 0.5, quality: 'auto',
   voice: 'auto', speed: 1, music: 0.8, marble: 0.4, chime: 0.4, keySound: true,
 };
-const KEY = 'marble-run-music-box-7';
+const KEY = 'marble-run-music-box-8';
 const knobs = { ...DEFAULTS };
 try {
   // Settings from earlier visits come along, except where a default has changed since
   const read = v => JSON.parse(localStorage.getItem(v)), keep = (v, ...changed) => { const k = read(v); if (k) for (const c of changed) delete k[c]; return k; };
-  const last = read('marble-run-music-box-6'); if (last?.chime === 0.75) delete last.chime; // the old default; a level someone picked stays
-  const past = last ?? keep('marble-run-music-box-5', 'marbleStyle', 'chime') ?? keep('marble-run-music-box-4', 'marbleStyle', 'song', 'palette', 'keys', 'chime') ?? keep('marble-run-music-box-3', 'marbleStyle', 'song', 'palette', 'keys', 'mood', 'chime') ?? {};
+  const last = keep('marble-run-music-box-6', 'keys'); if (last?.chime === 0.75) delete last.chime; // the old default; a level someone picked stays
+  const past = keep('marble-run-music-box-7', 'keys') ?? last ?? keep('marble-run-music-box-5', 'marbleStyle', 'keys', 'chime') ?? keep('marble-run-music-box-4', 'marbleStyle', 'song', 'palette', 'keys', 'chime') ?? keep('marble-run-music-box-3', 'marbleStyle', 'song', 'palette', 'keys', 'mood', 'chime') ?? {};
   const old = read(KEY) ?? past; for (const k in DEFAULTS) if (typeof old[k] === typeof DEFAULTS[k]) knobs[k] = old[k]; } catch { /* private mode or damaged data: defaults are fine */ }
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) Object.assign(knobs, { calm: 1, lean: 0, sparks: false });
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(knobs)); } catch { /* storage blocked */ } };
@@ -195,7 +195,7 @@ arrows($('tabs'));
 const dice = Object.assign(document.createElement('button'), { className: 'dice', textContent: 'Surprise me' }), bead = Object.assign(document.createElement('i'), { id: 'bead' }); $('tabs').append(dice, bead);
 dice.onclick = () => {
   const old = { ...knobs }, any = o => Object.keys(o)[Math.floor(Math.random() * Object.keys(o).length)], r = (a, b) => Math.round((a + Math.random() * (b - a)) * 20) / 20;
-  Object.assign(knobs, { sweep: r(0.2, 1), glide: r(0.2, 1), twists: r(0.3, 1), layout: knobs.layout + 1, wall: any(WALLS), palette: any(PALETTES), marbleStyle: any(MARBLES), mood: ['night', 'night', 'auto', 'dusk', 'day'][Math.floor(Math.random() * 5)], impact: r(0.5, 1), bloom: r(0.3, 1), glow: r(0.4, 1), zoom: r(0.85, 1.25), keys: Math.random() < 0.7 ? 'color' : 'touch' });
+  Object.assign(knobs, { sweep: r(0.2, 1), glide: r(0.2, 1), twists: r(0.3, 1), layout: knobs.layout + 1, wall: any(WALLS), palette: any(PALETTES), marbleStyle: any(MARBLES), mood: ['night', 'night', 'auto', 'dusk', 'day'][Math.floor(Math.random() * 5)], impact: r(0.5, 1), bloom: r(0.3, 1), glow: r(0.4, 1), zoom: r(0.85, 1.25) });
   refresh(); say('New mix.', ['Undo', () => { Object.assign(knobs, old); refresh(); }]);
 };
 function show() { for (const c of controls) c(); $('loop').setAttribute('aria-pressed', knobs.loop); }
