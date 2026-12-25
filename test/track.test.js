@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTrack, marbleAt, rng, R, HALF_THICK } from '../src/track.js';
 import { planCamera } from '../src/camera.js';
-import { SONGS, hitsFromNotes } from '../src/songs.js';
+import { SONGS, hitsFromNotes, breathe } from '../src/songs.js';
 
 const make = (seed, n, gaps) => { const r = rng(seed); let t = 0.5; return Array.from({ length: n }, () => ({ t: t += gaps[Math.floor(r() * gaps.length)], pitch: 40 + Math.floor(r() * 50), vel: 0.3 + r() * 0.7 })); };
 
@@ -30,7 +30,7 @@ const cases = { steady: [0.2], arpeggio: [0.12, 0.15], fastest: [0.1, 0.11], mix
 for (const [name, gaps] of Object.entries(cases)) test(`${name}: exact contacts, no clipping, for many layouts and settings`, () => {
   let forced = 0, clipped = 0, freed = 0;
   for (let seed = 1; seed <= 8; seed++) {
-    const r = rng(seed * 9), track = buildTrack(make(seed, 160, gaps), { seed, sweep: r(), glide: r(), twists: r() }), q = inspect(track);
+    const r = rng(seed * 9), track = buildTrack(make(seed, 160, gaps), { seed, sweep: r(), twists: r() }), q = inspect(track);
     assert.ok(q.jump < 0.32, `continuous (${q.jump.toFixed(3)})`);
     forced += track.forced; freed += track.freed.length; clipped += q.clipped;
   }
@@ -39,7 +39,7 @@ for (const [name, gaps] of Object.entries(cases)) test(`${name}: exact contacts,
 });
 
 for (const s of SONGS) test(`${s.title}: roams sideways, glides, and is filmed calmly`, () => {
-  const track = buildTrack(hitsFromNotes(s.notes)), q = inspect(track), cam = planCamera(track);
+  const notes = breathe(s.notes, s.cuts, 0.55), track = buildTrack(hitsFromNotes(notes)), q = inspect(track), cam = planCamera(track, { room: [3, 1.8] });
   let h = 0, v = 0, off = [0, 0], shake = 0, raw = 0;
   for (let t = track.t0; t < track.t1 - 1; t += 0.05) {
     const a = marbleAt(track, t), b = marbleAt(track, t + 1); h += Math.abs(a[0] - b[0]); v += Math.abs(a[1] - b[1]);
@@ -47,12 +47,21 @@ for (const s of SONGS) test(`${s.title}: roams sideways, glides, and is filmed c
     off = [Math.max(off[0], Math.abs(a[0] - c[1].x)), Math.max(off[1], Math.abs(a[1] - c[1].y))];
     shake = Math.max(shake, Math.hypot(c[0].x - 2 * c[1].x + c[2].x, c[0].y - 2 * c[1].y + c[2].y) / 0.01); raw = Math.max(raw, Math.hypot(m[0][0] - 2 * m[1][0] + m[2][0], m[0][1] - 2 * m[1][1] + m[2][1]) / 0.01);
   }
-  const glides = track.rails.length - 2;
-  console.log(s.id, { sideways: +(h / v).toFixed(2), glides, studs: track.studs.length, loops: track.rails.reduce((n, r) => n + r.loops, 0), x: [track.minX, track.maxX].map(Math.round), offCenter: off.map(n => +n.toFixed(1)), cameraAccel: +shake.toFixed(1), marbleAccel: Math.round(raw) });
+  const glides = track.rails.filter(r => r.t0 > track.tiles[0].t && r.t1 < track.tiles.at(-1).t).length;
+  console.log(s.id, { sideways: +(h / v).toFixed(2), glides, loops: track.rails.reduce((n, r) => n + r.loops, 0), x: [track.minX, track.maxX].map(Math.round), offCenter: off.map(n => +n.toFixed(1)), cameraAccel: +shake.toFixed(1), marbleAccel: Math.round(raw) });
   assert.equal(track.forced, 0); assert.equal(q.clipped, 0);
-  assert.ok(h / v > 0.9, 'moves sideways at least about as much as down'); assert.ok(glides >= 3, 'glides between notes');
-  assert.ok(off[0] < 7 && off[1] < 5, 'marble stays in frame'); assert.ok(shake < 40, 'no jerks');
+  assert.ok(h / v > 0.9, 'moves sideways at least about as much as down'); assert.ok(glides >= Math.floor(track.t1 / 15), 'a silent glide at least every 15 seconds or so');
+  for (const r of track.rails) assert.equal(notes.filter(n => n.t > r.t0 && n.t < r.t1).length, 0, 'rails are silent');
+  assert.equal(notes.length, s.notes.length, 'no note is lost');
+  assert.ok(off[0] < 6 && off[1] < 4, 'marble stays in frame'); assert.ok(shake < 40, 'no jerks');
 });
 
 test('one single note still makes a run', () => assert.equal(buildTrack([{ t: 0, pitch: 60 }]).tiles.length, 1));
 test('silence is refused', () => assert.throws(() => buildTrack([])));
+test('rests: MIDI without marked phrases still gets silent rails, and 0 leaves the timing alone', () => {
+  const r = rng(4), notes = Array.from({ length: 200 }, (_, i) => ({ t: i * 0.2, dur: 0.2, midi: 55 + Math.floor(r() * 24), vel: 0.7 }));
+  assert.equal(breathe(notes, null, 0), notes);
+  const out = breathe(notes, null, 0.5), track = buildTrack(hitsFromNotes(out));
+  assert.equal(out.length, 200); assert.ok(track.rails.length >= 5);
+  for (const q of track.rails) assert.ok(!out.some(n => n.t > q.t0 && n.t < q.t1));
+});

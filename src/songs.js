@@ -27,7 +27,8 @@ function song(meta, unit, voices) {
   const all = voices.flat().sort((a, b) => a.at - b.at), [a, b] = Array.isArray(unit) ? unit : [unit, unit];
   const total = Math.max(...all.map(n => n.at + n.len));
   const time = u => a * u + (b - a) * u * u / (2 * total);
-  return { ...meta, notes: all.map(n => ({ t: time(n.at), dur: time(n.at + n.len) - time(n.at), midi: n.midi, vel: n.vel })) };
+  const cuts = []; for (let u = meta.phrase; u < total - meta.phrase / 2; u += meta.phrase) cuts.push({ t: time(u), bar: time(u + meta.bar) - time(u) });
+  return { ...meta, cuts, notes: all.map(n => ({ t: time(n.at), dur: time(n.at + n.len) - time(n.at), midi: n.midi, vel: n.vel })) };
 }
 
 // ---- Für Elise (sixteenths, 6 to a bar)
@@ -78,12 +79,12 @@ const eliseTop = ['E5 D#5', eliseA, eliseEnd, eliseA, eliseTurn, eliseB, eliseA,
 const eliseLeft = ['-:2', eliseALeft, bar, eliseALeft, bar, eliseBLeft, eliseALeft, 'A2 E3 A3:4'].join(' ');
 
 export const SONGS = [
-  song({ id: 'carol', title: 'Carol of the Bells', by: 'Mykola Leontovych', voice: 'glass' }, 0.17, [voice(carolTop, 0.8), voice(carolBass, 0.6)]),
-  song({ id: 'canon', title: 'Canon in D', by: 'Johann Pachelbel', voice: 'marimba' }, 0.165, [voice(canon + ' D5+F#5+A5:10', 0.8), voice(times(4, canonBass) + ' D3:10', 0.5)]),
-  song({ id: 'elise', title: 'Für Elise', by: 'Ludwig van Beethoven', voice: 'box' }, 0.19, [voice(eliseTop, 0.8), voice(eliseLeft, 0.55)]),
-  song({ id: 'hall', title: 'In the Hall of the Mountain King', by: 'Edvard Grieg', voice: 'marimba' }, [0.27, 0.13], [voice(hallSong, 0.7), voice(hallSong, 0.85, 12, 96), voice(times(2, hallBass), 0.5), voice('B4+D5+F#5:2 -:2 B4+D5+F#5:2 -:2 B3+B4+B5:4', 0.9, 0, 192)]),
-  song({ id: 'koro', title: 'Korobeiniki', by: 'Russian folk song', voice: 'chip' }, 0.19, [voice([koroA, koroB, koroA].join(' '), 0.8), voice([koroBassA, koroBassB, koroBassA].join(' '), 0.45)]),
-  song({ id: 'grotto', title: 'Bubble Grotto Waltz', by: 'Written for this marble run', voice: 'chip' }, 0.18, [voice([waltzA, waltzB, waltzA].join(' '), 0.8), voice([waltzBassA, waltzBassB, waltzBassA].join(' '), 0.45)]),
+  song({ id: 'carol', bar: 6, phrase: 24, title: 'Carol of the Bells', by: 'Mykola Leontovych', voice: 'glass' }, 0.17, [voice(carolTop, 0.8), voice(carolBass, 0.6)]),
+  song({ id: 'canon', bar: 8, phrase: 32, title: 'Canon in D', by: 'Johann Pachelbel', voice: 'marimba' }, 0.165, [voice(canon + ' D5+F#5+A5:10', 0.8), voice(times(4, canonBass) + ' D3:10', 0.5)]),
+  song({ id: 'elise', bar: 6, phrase: 24, title: 'Für Elise', by: 'Ludwig van Beethoven', voice: 'box' }, 0.19, [voice(eliseTop, 0.8), voice(eliseLeft, 0.55)]),
+  song({ id: 'hall', bar: 8, phrase: 32, title: 'In the Hall of the Mountain King', by: 'Edvard Grieg', voice: 'marimba' }, [0.27, 0.13], [voice(hallSong, 0.7), voice(hallSong, 0.85, 12, 96), voice(times(2, hallBass), 0.5), voice('B4+D5+F#5:2 -:2 B4+D5+F#5:2 -:2 B3+B4+B5:4', 0.9, 0, 192)]),
+  song({ id: 'koro', bar: 8, phrase: 32, title: 'Korobeiniki', by: 'Russian folk song', voice: 'chip' }, 0.19, [voice([koroA, koroB, koroA].join(' '), 0.8), voice([koroBassA, koroBassB, koroBassA].join(' '), 0.45)]),
+  song({ id: 'grotto', bar: 6, phrase: 24, title: 'Bubble Grotto Waltz', by: 'Written for this marble run', voice: 'chip' }, 0.18, [voice([waltzA, waltzB, waltzA].join(' '), 0.8), voice([waltzBassA, waltzBassB, waltzBassA].join(' '), 0.45)]),
 ];
 
 /** Groups notes that sound together into the bounces the marble has to make. */
@@ -95,4 +96,25 @@ export function hitsFromNotes(notes, minGap = 0.11) {
     else hits.push({ t: n.t, pitch: n.midi, vel: n.vel, count: 1 });
   }
   return hits;
+}
+
+/**
+ * Lets the music breathe: between phrases everything pauses for a bar or so, and the marble rides a rail through the
+ * silence. Built-in songs know where their phrases end; for MIDI the best resting places are guessed from long notes.
+ */
+export function breathe(notes, cuts, amount) {
+  if (amount <= 0 || notes.length < 8) return notes;
+  const hits = hitsFromNotes(notes), first = hits[0].t, end = hits.at(-1).t, apart = 13 - 10 * amount;
+  if (!cuts) {
+    const gaps = hits.slice(1).map((h, i) => h.t - hits[i].t), beat = [...gaps].sort((a, b) => a - b)[gaps.length >> 1];
+    cuts = [];
+    for (let from = first + apart * 0.7; from < end - 1.5; from += apart) {
+      let best = null; // a long note before, and a strong one to land on
+      for (let i = 1; i < hits.length; i++) if (hits[i].t >= from && hits[i].t < from + apart * 0.6) { const score = Math.min(4, gaps[i - 1] / beat) + (hits[i].count > 1 ? 0.7 : 0) + hits[i].vel; if (!best || score > best.score) best = { score, t: hits[i].t }; }
+      if (best) cuts.push({ t: best.t, bar: Math.min(2, Math.max(0.4, beat * 4)) });
+    }
+  }
+  const rests = []; let last = first;
+  for (const c of cuts) if (c.t - last >= apart * 0.8 && end - c.t > 1) { rests.push({ t: c.t, d: c.bar * Math.max(1, Math.round(1.9 / c.bar)) }); last = c.t; }
+  return notes.map(n => { let add = 0; for (const r of rests) if (n.t >= r.t - 0.02) add += r.d; return { ...n, t: n.t + add }; }).sort((a, b) => a.t - b.t);
 }

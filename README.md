@@ -1,8 +1,8 @@
 # Marble Run Music Box
 
-![A glass marble bouncing along neon-edged tiles on a white studio wall, which darkens into night as the song builds](docs/run.webp)
+![A glass marble bouncing along colorful plastic xylophone keys on a white studio wall, which darkens into night as the song builds](docs/run.webp)
 
-A 3D marble run that builds itself from any song. Every note becomes a tile, and the marble lands on each tile exactly when its note sounds.
+A 3D marble run that builds itself from any song. Every note becomes a xylophone key, and the marble lands on each key exactly when its note sounds.
 
 **[Play it](https://quentin-drucker.github.io/marble-run-music-box/)**
 
@@ -14,11 +14,12 @@ A 3D marble run that builds itself from any song. Every note becomes a tile, and
 - **Play with it live:** slow motion, lights out, underwater and echo, all while the song runs.
 - **Tune everything:** Settings has tabs for the track, light, effects, camera and sound. *Surprise me* mixes a new combination, and *Reset* brings back the defaults. Both can be undone.
 
-The studio starts in white daylight. As a song builds, the sun moves, the light drops, and the tiles and marble take over as neon.
+The keys are glossy plastic, colored by note. The studio starts in white daylight. As a song builds, the sun moves, the light drops, and the keys and marble take over as neon.
 
 | Control | Action |
 |---|---|
 | Space | Play or pause |
+| Leave the mouse still while playing | Hide the controls |
 | Drag the paper strip, or arrow keys on it | Move through the song |
 | Drag the scene | Look around |
 | Scroll or pinch | Zoom |
@@ -27,7 +28,7 @@ The studio starts in white daylight. As a song builds, the sun moves, the light 
 ## How it works
 
 1. **Notes.** Built-in songs and MIDI files already list their notes. For a recording, `src/listen.js` finds the moments where new sound begins (spectral flux) and estimates a pitch for each one. If a recording has no clear beats, it looks for softer swells instead. The *Bounces in recordings* slider sets how many of them become tiles.
-2. **Track.** `src/track.js` picks a launch speed for each bounce so that gravity brings the marble to the next tile exactly on time. The tile is tilted to match the bounce. It tries many directions and backs up when a path would hit something already placed. Some quiet notes are skipped so the marble can glide along a rail, or through a loop, before the next tile; those notes light studs on the rail instead. Phrases turn back and forth so the run travels sideways.
+2. **Track.** `src/track.js` picks a launch speed for each bounce so that gravity brings the marble to the next tile exactly on time. The tile is tilted to match the bounce. It tries many directions and backs up when a path would hit something already placed. Rails only ever fill silence. Built-in songs and MIDI files pause for a moment between phrases, and the marble rides a rail, sometimes through a loop, until the music returns. Recordings keep their own timing, so rails appear only in their real gaps. Phrases turn back and forth so the run travels sideways.
 3. **Camera.** `src/camera.js` plans the whole camera path before the song starts, so it can glide through fast bounces instead of chasing them.
 4. **Shadows.** Each object's outline is flattened onto the wall as geometry, once for the sun and once for the marble's own light. There is no shadow texture, so there are no pixels to see.
 5. **Playback.** The audio clock drives the marble's position directly, so picture and sound cannot drift apart.

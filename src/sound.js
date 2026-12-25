@@ -89,7 +89,7 @@ export function start(song, track, at, voice, speed = 1) {
   const begin = ctx.currentTime + 0.05, clock = t => begin + (t - at) / rate;
   run = { song, track, voice, bus, ring, knock, clock, begin, at, n: 0, h: 0, r: 0, view: at };
   const late = (list, key) => lastBefore(list, at - 1e-4, key) + 1;
-  run.n = song.notes ? late(song.notes, 't') : 0; run.h = late(track.tiles, 't'); run.r = late(track.rails, 't0');
+  run.n = song.score ? late(song.score, 't') : 0; run.h = late(track.tiles, 't'); run.r = late(track.rails, 't0');
   if (song.buffer && at < song.buffer.duration) {
     run.src = new AudioBufferSourceNode(ctx, { buffer: song.buffer, playbackRate: rate });
     run.src.connect(ring); run.src.start(clock(Math.max(0, at)), Math.max(0, at));
@@ -107,7 +107,7 @@ function pump() {
   const { song, track, clock, bus, knock } = run, now = ctx.currentTime, ahead = document.hidden ? 1.4 : 0.35; // look further ahead when timers are throttled
   const until = run.at + (now + ahead - run.begin) * rate;
   const when = t => Math.max(now, clock(t));
-  if (song.notes) for (; run.n < song.notes.length && song.notes[run.n].t < until; run.n++) { const q = song.notes[run.n]; strike(bus, run.voice, when(q.t), q.midi, q.vel, q.dur / rate); }
+  if (song.score) for (; run.n < song.score.length && song.score[run.n].t < until; run.n++) { const q = song.score[run.n]; strike(bus, run.voice, when(q.t), q.midi, q.vel, q.dur / rate); }
   for (; run.h < track.tiles.length && track.tiles[run.h].t < until; run.h++) {
     const q = track.tiles[run.h];
     tick(knock, when(q.t), q.vel);

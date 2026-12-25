@@ -18,8 +18,10 @@
 <canvas id="stage" tabindex="-1" aria-label="A marble bouncing along musical tiles. Drag to look around, scroll or pinch to zoom."></canvas>
 <header>
   <h1>Marble Run Music Box</h1>
-  <button id="reset"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 3v5h5"/></svg>Reset</button>
+  <div><button id="full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>Full screen</button>
+  <button id="reset"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 3v5h5"/></svg>Reset</button></div>
 </header>
+<div id="lens"></div>
 <div id="dock">
   <p id="hint">Press play, or choose Songs to use your own music.</p>
   <p id="toast" role="status"></p>

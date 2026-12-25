@@ -11,9 +11,12 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 header { position: fixed; inset: 0 0 auto; display: flex; justify-content: space-between; gap: 12px; padding: max(18px, env(safe-area-inset-top)) 20px 0; pointer-events: none; }
-h1, #reset { display: flex; align-items: center; min-height: 42px; padding: 3px 15px 0; border-radius: 10px; background: var(--deck); }
+header div { display: flex; gap: 8px; }
+#lens { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 52%, #0c0e1a38 100%); }
+header, #dock { transition: opacity .7s; } .watching header, .watching #dock { opacity: 0; } .watching #stage { cursor: none; }
+h1, #reset, #full { display: flex; align-items: center; min-height: 42px; padding: 3px 15px 0; border-radius: 10px; background: var(--deck); }
 h1 { font-size: 17px; font-weight: 800; letter-spacing: -.02em; line-height: 1.08; }
-#reset { gap: 8px; pointer-events: auto; font-weight: 650; } #reset svg { width: 17px; height: 17px; margin-top: -3px; } #reset:hover { background: var(--accent); color: var(--on); }
+#reset, #full { gap: 8px; pointer-events: auto; font-weight: 650; } header svg { width: 17px; height: 17px; margin-top: -3px; } #reset:hover, #full:hover { background: var(--accent); color: var(--on); }
 
 #dock { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(960px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
 #dock > section { pointer-events: auto; border-radius: 16px; background: var(--deck); }
@@ -79,6 +82,7 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bord
 
 @media (max-width: 860px) { #tools i { display: none; } #tools { flex-wrap: wrap; } #tools button { flex: 1 1 auto; justify-content: center; padding-inline: 9px; } }
 @media (max-width: 640px) {
+  #full { display: none; }
   header { padding: 12px 12px 0; } h1 { font-size: 15px; } #dock { gap: 8px; bottom: max(10px, env(safe-area-inset-bottom)); width: calc(100vw - 16px); }
   #deck { gap: 8px 10px; padding: 9px; } #play { width: 96px; font-size: 15px; gap: 6px; } #by { display: none; } #strip { height: 34px; }
   #tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; } #tools button { flex-direction: column; gap: 1px; padding: 6px 2px 2px; font-size: 13px; min-height: 46px; } #tools svg { margin: 0; }

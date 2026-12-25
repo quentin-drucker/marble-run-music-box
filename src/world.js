@@ -14,10 +14,14 @@ export const LIFT = 3.6;       // seconds the cup takes to carry the marble back
 const WALL = -3.4, MAX = 200, RINGS = 7, SPARKS = 220, TRAIL = 44;
 const PAD_Z = -0.4, PAD_D = 2.6;
 const TIERS = { high: { ratio: 2, bloom: true, glowShadows: true, rings: 7, dust: 150 }, medium: { ratio: 1.25, bloom: true, glowShadows: true, rings: 5, dust: 70 }, low: { ratio: 0.85, bloom: false, glowShadows: false, rings: 3, dust: 0 } };
-export const PALETTES = { neon: 'Neon', ice: 'Ice', ember: 'Ember', rainbow: 'Rainbow' };
+export const PALETTES = { rainbow: 'Rainbow', song: 'Song mood', random: 'Random', candy: 'Candy', neon: 'Neon' };
 export const MARBLES = { glass: 'Art glass', lamp: 'White lamp', malachite: 'Malachite' };
 export const WALLS = { panels: 'Paneled', score: 'Sheet music', plain: 'Plain' };
 
+const STOPS = {
+  rainbow: ['#f23b3f', '#ff7a1c', '#ffc21a', '#3cc463', '#12b5c9', '#2f73f2', '#8650ea', '#f0529f'], candy: ['#ff9a9e', '#ffc58f', '#ffe48a', '#a4e6b0', '#93dcec', '#a5b8ff', '#d5a6f5'], neon: ['#12f0f0', '#4a7dff', '#a04dff', '#ff3fd0', '#ff3d7f'],
+  major: ['#ff5d4a', '#ff9d2e', '#ffd23c', '#5fcf80', '#34b8e0'], minor: ['#1fb8b0', '#2f7fe8', '#5b56e6', '#a34be0', '#ee4a90'],
+};
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hash = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -72,7 +76,7 @@ const SHADE = `
     }
     vec3 light = uAmb * mix(1.0 - 0.34 * uInk, 1.0, sun) + uSunCol * uSunPow * mix(1.0, windows(p), uWindows) * mix(1.0 - uInk, 1.0, sun);
     vec2 to = p - uMPos.xy; float h = uMPos.z + 3.4, fall = pow(h * h / (h * h + dot(to, to)), 1.5);
-    light += uMCol * uMPow * fall * mix(1.0 - uInk, 1.0, marble);
+    light += uMCol * uMPow * fall * mix(1.0 - uInk * smoothstep(0.12, 0.5, uNight), 1.0, marble); // by day the sun drowns out the marble's shadows
     vec3 c = albedo * light;
     for (int i = 0; i < ${RINGS}; i++) {
       if (i >= uRings) break;
@@ -82,7 +86,7 @@ const SHADE = `
       c += uRingCol[i] * exp(-d * d / (5.0 * size + 1.0)) * exp(-r.z * 4.0) * size * mix(0.10, 0.5, uNight);
       c = mix(c, uRingCol[i] * mix(0.95, 1.5, uNight), clamp(wave, 0.0, 1.0) * fade * mix(0.8, 0.9, uNight));
     }
-    return c;
+    return c * (0.985 + 0.03 * h2(gl_FragCoord.xy)); // fine plaster grain, which also hides banding
   }`;
 
 function studioLight(renderer) {
@@ -90,6 +94,7 @@ function studioLight(renderer) {
   const room = new THREE.Scene(); room.background = new THREE.Color('#6a6a70');
   const panel = (c, k, w, h, p) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); room.add(m); };
   panel('#ffffff', 7, 9, 5, [0, 9, 5]); panel('#cfe0ff', 5, 1.6, 9, [-9, 1, 4]); panel('#ffe9d8', 5, 1.6, 9, [9, 2, 3]); panel('#b9b9c2', 0.6, 14, 14, [0, -9, 0]); panel('#17141c', 1, 6, 3, [0, -2, 10]);
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++) panel('#fff8ec', 9, 1.7, 2.1, [-4.5 + i * 2, 3.6 + k * 2.4, 7]); // a paned window, for the marble to catch
   const gen = new THREE.PMREMGenerator(renderer), env = gen.fromScene(room, 0.03).texture; gen.dispose(); return env;
 }
 
@@ -103,13 +108,13 @@ export function createWorld(canvas, knobs) {
   composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
 
   const view = { yaw: 0, pitch: 0, zoom: 1, inset: 0 }, aim = { yaw: 0, pitch: 0, zoom: 1, inset: 0 };
-  const mat = new THREE.Matrix4(), quat = new THREE.Quaternion(), pos = new THREE.Vector3(), size = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), col = new THREE.Color(), WHITE = new THREE.Color('#ffffff');
-  const spot = new THREE.Vector3(), probe = new THREE.Vector3(), focus = { x: 0, y: 0, dist: 0, lean: 0 }, slip = { x: 0, y: 0, dist: 0, lean: 0 };
+  const mat = new THREE.Matrix4(), quat = new THREE.Quaternion(), pos = new THREE.Vector3(), size = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), col = new THREE.Color(), WHITE = new THREE.Color('#ffffff'), IVORY = new THREE.Color('#aeaba4');
+  const spot = new THREE.Vector3(), probe = new THREE.Vector3(), pos2 = new THREE.Vector3(), focus = { x: 0, y: 0, dist: 0, lean: 0 }, slip = { x: 0, y: 0, dist: 0, lean: 0 };
   let set = null, track = null, mood = null, end = 1, film = null, tall = false, tier = 'high', slow = 0, last = [0, 0], shown = 0, lastT = null, dark = 0, forced = 0;
 
   const U = {
     uNight: { value: 0 }, uSunPow: { value: 0.4 }, uMPow: { value: 0.2 }, uInk: { value: 0.8 }, uWindows: { value: 1 }, uImpact: { value: 0.7 }, uSun: { value: new THREE.Vector2(-1, -0.5) }, uSunCol: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uMCol: { value: new THREE.Color() }, uMPos: { value: new THREE.Vector3() }, uPattern: { value: 0 }, uRings: { value: RINGS },
-    uRing: { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) }, uRingCol: { value: Array.from({ length: RINGS }, () => new THREE.Color()) }, uEdge: { value: 0.3 },
+    uRing: { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) }, uRingCol: { value: Array.from({ length: RINGS }, () => new THREE.Color()) }, 
   };
 
   // ---------- Things that never change between songs
@@ -118,23 +123,23 @@ export function createWorld(canvas, knobs) {
 
   // Shadows are the objects' own outlines, flattened onto the wall along the light. They are geometry, not pixels, so
   // their edges stay clean at any size. The stencil marks sun shadow so the two lights overlap correctly.
-  const shadowMaterial = (light, sun, marble, stencil) => new THREE.ShaderMaterial({
+  const shadowMaterial = (light, sun, marble, stencil, tint = 0) => new THREE.ShaderMaterial({
     uniforms: U, side: THREE.DoubleSide, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFuncMask: 1, ...stencil,
-    vertexShader: `uniform vec2 uSun; uniform vec3 uMPos; varying vec2 vP;
-      void main(){ vec4 w = vec4(position, 1.0);
+    vertexShader: `uniform vec2 uSun; uniform vec3 uMPos; varying vec2 vP; ${tint ? 'attribute vec3 glow; varying vec3 vT;' : ''}
+      void main(){ vec4 w = vec4(position, 1.0); ${tint ? 'vT = glow;' : ''}
         #ifdef USE_INSTANCING
           w = instanceMatrix * w;
         #endif
         w = modelMatrix * w;
         ${light === 'sun' ? `vP = w.xy + uSun * (w.z - (${WALL.toFixed(1)}));` : `float z = min(w.z, uMPos.z - 0.55); vP = uMPos.xy + (w.xy - uMPos.xy) * (uMPos.z - (${WALL.toFixed(1)})) / (uMPos.z - z);`}
         gl_Position = projectionMatrix * viewMatrix * vec4(vP, ${(WALL + 0.02).toFixed(2)}, 1.0); }`,
-    fragmentShader: `${SHADE} varying vec2 vP; void main(){ gl_FragColor = vec4(shade(vP, ${sun}, ${marble}), 1.0); }`,
+    fragmentShader: `${SHADE} varying vec2 vP; ${tint ? 'varying vec3 vT;' : ''} void main(){ vec3 c = shade(vP, ${sun}, ${marble}); ${tint ? `c *= mix(vec3(1.0), vT / max(0.25, dot(vT, vec3(0.3, 0.55, 0.15))), ${tint} * (1.0 - smoothstep(0.0, 0.25, uNight)));` : ''} gl_FragColor = vec4(c, 1.0); }`,
   });
-  const CAST = [
-    [shadowMaterial('sun', '0.0', '1.0', { stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }), -8],
+  const casts = tint => [ // colored plastic lets a little of its color through into the shadow
+    [shadowMaterial('sun', '0.0', '1.0', { stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }, tint), -8],
     [shadowMaterial('marble', '1.0', '0.0', { stencilFunc: THREE.NotEqualStencilFunc }), -7],
     [shadowMaterial('marble', '0.0', '0.0', { stencilFunc: THREE.EqualStencilFunc }), -6],
-  ];
+  ], CAST = casts(0), KEYCAST = casts(0.26);
 
   const hemi = new THREE.HemisphereLight('#ffffff', '#b9b9c4', 1), sun = new THREE.DirectionalLight('#ffffff', 1), lamp = new THREE.PointLight('#ffffff', 1, 22, 1.6);
   scene.add(hemi, sun, sun.target, lamp);
@@ -145,8 +150,16 @@ export function createWorld(canvas, knobs) {
     fragmentShader: 'uniform float uNight; uniform vec3 uMCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(mix(vec3(1.0), uMCol * 1.3, uNight), (1.0 - smoothstep(0.55, 1.0, d)) * vA * mix(0.5, 0.42, uNight)); }' }));
   dust.frustumCulled = false; scene.add(dust);
 
+  // Sunbeams hanging in the air in front of the wall: the same windows, sampled at a few depths along each line of sight
+  const beams = new THREE.Mesh(new THREE.PlaneGeometry(80, 50), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform vec2 uSun; uniform vec3 uSunCol; uniform float uNight, uWindows; varying vec3 vW;
+      float soft(vec2 p, float b){ vec2 q = p - uSun * 6.0; q.x += q.y * uSun.x * 0.35; float row = floor(q.y / 17.0); vec2 c = abs(vec2(mod(q.x + row * 9.0, 25.0) - 12.5, mod(q.y, 17.0) - 8.5)) - vec2(9.6, 6.8); float ray = 0.5 + 0.5 * sin(q.x * 0.9 + sin(q.x * 0.37) * 2.6); return (1.0 - smoothstep(-b, b, c.x)) * (1.0 - smoothstep(-b, b, c.y)) * (0.15 + 0.85 * ray * ray); } // streaky, like light through haze
+      void main(){ vec3 d = (vW - cameraPosition) / (cameraPosition.z - vW.z); float a = 0.0; for (int i = 0; i < 5; i++) { float z = -2.6 + float(i) * 1.0; vec3 p = cameraPosition + d * (cameraPosition.z - z); a += soft(p.xy + uSun * (z + 3.4), 0.9 + float(i) * 0.25); }
+        gl_FragColor = vec4(uSunCol * a * 0.2 * uWindows * mix(0.13, 0.42, uNight), 1.0); }` }));
+  beams.position.z = 1.6; beams.frustumCulled = false; beams.renderOrder = 5; scene.add(beams);
+
   const instanced = (geo, material, n, parent) => { const m = new THREE.InstancedMesh(geo, material, n); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(m); return m; };
-  const sparks = instanced(new THREE.BoxGeometry(1, 0.075, 0.075), new THREE.MeshBasicMaterial(), SPARKS, scene);
+  const sparks = instanced(new THREE.SphereGeometry(0.5, 14, 10), new THREE.MeshBasicMaterial(), SPARKS, scene);
   for (let i = 0; i < SPARKS; i++) sparks.setColorAt(i, WHITE);
 
   // Light trail: a ribbon rebuilt each frame from where the marble was
@@ -167,58 +180,65 @@ export function createWorld(canvas, knobs) {
   let lastInset = -1;
   function applyTier() { const t = TIERS[tier]; U.uRings.value = t.rings; dust.geometry.setDrawRange(0, t.dust); if (set) for (const m of set.glowShadows) m.visible = t.glowShadows; resize(); }
 
-  const tube = (pts, r, seg = 20, sides = 8) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), false, 'centripetal'), seg, r, sides);
+  const tube = (pts, r, seg = 20, sides = 12) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), false, 'centripetal'), seg, r, sides);
   const ball = (r, x, y, z, d = 12) => new THREE.SphereGeometry(r, d, d).translate(x, y, z);
 
-  function tint(pitch, p) {
-    const c = new THREE.Color();
-    if (knobs.palette === 'ice') return c.setHSL(0.5 + 0.1 * (1 - p), 1, 0.6);
-    if (knobs.palette === 'ember') return c.setHSL(0.98 + 0.15 * p, 1, 0.55);
-    if (knobs.palette === 'rainbow') return c.setHSL((pitch * 7 % 12) / 12, 0.95, 0.56);
-    return c.setHSL(0.5 + 0.42 * p, 1, 0.58);
-  }
   /** Colors only: cheap enough to call while a slider moves. */
   function paint() {
     // Spread the palette over the pitches this song really uses, so close melodies still change color.
-    const all = [...track.tiles, ...track.studs], used = [...new Set(all.map(q => q.pitch))].sort((a, b) => a - b), top = Math.max(1, used.length - 1);
-    for (const q of all) q.color = tint(q.pitch, used.length === 1 ? 0.5 : used.indexOf(q.pitch) / top);
+    const all = track.tiles, used = [...new Set(all.map(q => q.pitch))].sort((a, b) => a - b), top = Math.max(1, used.length - 1), stops = (STOPS[knobs.palette === 'song' ? (mood.minor ? 'minor' : 'major') : knobs.palette] ?? STOPS.rainbow).map(c => new THREE.Color(c));
+    all.forEach((q, i) => {
+      if (knobs.palette === 'random') { q.color = stops[Math.floor(hash(i, knobs.layout, 7) * stops.length)]; return; }
+      const f = (used.length === 1 ? 0.5 : used.indexOf(q.pitch) / top) * (stops.length - 1), k = Math.min(stops.length - 2, Math.floor(f)); q.color = stops[k].clone().lerp(stops[k + 1], f - k);
+    });
   }
-  function plan() { film = planCamera(track, { calm: knobs.calm, room: tall ? [2.1, 3] : [4.2, 2.6], from: track.t0 - LIFT - 0.6, until: Math.max(end, track.t1) + 0.5, before: t => { where(t, probe); return [probe.x, probe.y]; } }); }
+  function plan() { film = planCamera(track, { calm: knobs.calm, room: tall ? [1.5, 2.4] : [3, 1.8], from: track.t0 - LIFT - 0.6, until: Math.max(end, track.t1) + 0.5, before: t => { where(t, probe); return [probe.x, probe.y]; } }); }
 
-  const tileMaterial = () => {
-    const m = new THREE.MeshStandardMaterial({ color: '#1d1f25', roughness: 0.34, metalness: 0.1, envMapIntensity: 1.2 });
+  const keyMaterial = () => { // molded plastic: solid color, a clear glossy skin, and light that soaks in at the edges
+    const m = new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.09, envMapIntensity: 1 });
     m.onBeforeCompile = s => {
-      s.uniforms.uEdge = U.uEdge;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 glow; attribute float hit; varying vec4 vGlow; varying vec3 vBox, vHalf;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = vec4(glow.rgb, hit); vHalf = vec3(length(instanceMatrix[0].xyz), ${HALF_THICK}, ${PAD_D / 2}); vBox = position * vec3(vHalf.x, 1.0, 1.0);`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEdge; varying vec4 vGlow; varying vec3 vBox, vHalf;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        vec3 e = max(vHalf - abs(vBox), 0.0); float d = e.x + e.y + e.z - max(e.x, max(e.y, e.z)) - min(e.x, min(e.y, e.z)); // distance to the nearest edge of this face
-        float px = fwidth(d), tubeLine = 1.0 - smoothstep(0.022, 0.022 + px * 1.4, abs(d - 0.085)), spill = exp(-abs(d - 0.085) * 9.0);
-        float top = step(e.y, min(e.x, e.z)), bars = top * (1.0 - smoothstep(0.012, 0.012 + px * 1.6, abs(fract(vBox.x / vHalf.x * 2.0) - 0.5) * vHalf.x / 2.0)) * step(0.3, e.z) * step(0.2, e.x);
-        float hot = vGlow.a; diffuseColor.rgb = mix(diffuseColor.rgb, vGlow.rgb, min(0.85, hot * 0.9));
-        totalEmissiveRadiance += vGlow.rgb * (tubeLine * (uEdge + 3.2 * hot) + spill * (uEdge * 0.16 + 0.5 * hot) + bars * (uEdge * 0.35 + hot) + hot * 0.35) + vec3(tubeLine * hot * 0.7);`);
+      s.uniforms.uNight = U.uNight; s.uniforms.uImpact = U.uImpact;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 glow; attribute vec2 hit; varying vec3 vGlow; varying vec2 vHit; varying float vAlong;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          float hw = length(instanceMatrix[0].xyz); transformed.x = sign(position.x) * (hw - (1.0 - abs(position.x))) / hw; // round corners stay round at any length
+          vGlow = glow; vHit = hit; vAlong = transformed.x * hw;`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight, uImpact; varying vec3 vGlow; varying vec2 vHit; varying float vAlong;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vGlow;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0), wave = exp(-pow((abs(vAlong) - vHit.y * 7.0) * 2.6, 2.0)) * exp(-vHit.y * 5.0) * uImpact;
+          totalEmissiveRadiance += vGlow * (0.05 + 0.1 * rim + uNight * (0.52 + 0.5 * rim) + vHit.x * mix(0.42, 1.5, uNight)) + mix(vGlow, vec3(1.0), 0.5) * (wave * mix(0.55, 1.1, uNight) + vHit.x * vHit.x * 0.12);`);
     };
     return m;
   };
+  /** Glass with depth: the swirls sit under the surface and shift as the light bends through it. */
+  const glassy = m => { m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIn, vEye;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvIn = position / ${R.toFixed(2)}; vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz / ${R.toFixed(2)};`);
+    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
+      varying vec3 vIn, vEye; vec3 swirlColor;
+      vec3 layer(vec3 o, vec3 d, float r, float turn){ float b = dot(o, d), k = b * b - dot(o, o) + r * r; vec3 q = normalize(o + d * (k > 0.0 ? -b - sqrt(k) : -b)); float c = cos(turn), s = sin(turn); q.xz = mat2(c, s, -s, c) * q.xz; return textureLod(map, vec2(fract(atan(q.z, -q.x) / 6.2831853), 1.0 - acos(clamp(q.y, -1.0, 1.0)) / 3.14159265), 0.6).rgb; }`)
+      .replace('#include <map_fragment>', `vec3 nIn = normalize(vIn), dIn = refract(normalize(vIn - vEye), nIn, 0.68), near = layer(nIn, dIn, 0.86, 0.0), deep = layer(nIn, dIn, 0.52, 1.7);
+        float veil = smoothstep(0.03, 0.42, dot(near, vec3(0.34))); swirlColor = mix(deep * 0.75, near, 0.3 + 0.7 * veil); diffuseColor.rgb *= swirlColor;`)
+      .replace('#include <emissivemap_fragment>', 'float edge = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0); totalEmissiveRadiance *= swirlColor * (1.0 - 0.35 * edge) + 0.12 * edge;');
+  }; return m; };
 
   /** Tears the run down and rebuilds it for this track. */
   function build(newTrack, hits, newEnd) {
-    if (set) { scene.remove(set.group); set.group.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material ?? []].flat()) if (!CAST.some(c => c[0] === m)) { m.map?.dispose(); m.dispose(); } }); }
+    if (set) { scene.remove(set.group); set.group.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material ?? []].flat()) if (![...CAST, ...KEYCAST].some(c => c[0] === m)) { m.map?.dispose(); m.dispose(); } }); }
     track = newTrack; end = newEnd; mood = readMood(hits, end); paint();
     const group = new THREE.Group(); set = { group, glowShadows: [], rails: [] }; scene.add(group);
     const metal = (color, roughness = 0.22) => new THREE.MeshStandardMaterial({ color, metalness: 1, roughness, envMapIntensity: 1.5 });
-    const cast = (mesh, geo, n) => CAST.map(([m, order], k) => { // the same matrices drawn three times, flat on the wall
+    const cast = (mesh, geo, n, set3 = CAST) => set3.map(([m, order], k) => { // the same matrices drawn three times, flat on the wall
       const s = n ? new THREE.InstancedMesh(geo, m, n) : new THREE.Mesh(geo, m); if (n) { s.instanceMatrix = mesh.instanceMatrix; s.count = 0; }
       s.frustumCulled = false; s.renderOrder = order; (n ? group : mesh).add(s); if (k) set.glowShadows.push(s); return s;
     });
 
-    const geo = new RoundedBoxGeometry(2, HALF_THICK * 2, PAD_D, 2, 0.05);
-    set.glow = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage); set.hit = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('glow', set.glow); geo.setAttribute('hit', set.hit);
-    set.tiles = instanced(geo, tileMaterial(), MAX, group); set.tileShadows = cast(set.tiles, new THREE.BoxGeometry(2, HALF_THICK * 2, PAD_D), MAX);
+    const geo = new RoundedBoxGeometry(2, HALF_THICK * 2, PAD_D, 6, 0.15), flat = new RoundedBoxGeometry(2, HALF_THICK * 2, PAD_D, 2, 0.15);
+    set.glow = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage); set.hit = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('glow', set.glow); geo.setAttribute('hit', set.hit); flat.setAttribute('glow', set.glow);
+    set.tiles = instanced(geo, keyMaterial(), MAX, group); set.tileShadows = cast(set.tiles, flat, MAX, KEYCAST);
     const low = -HALF_THICK, hook = tube([[0, low + 0.05, -0.7], [0, low - 0.32, -0.72], [0, low - 0.62, -1], [0, low - 0.68, -1.7], [0, low - 0.7, WALL - 0.05]], 0.05, 22);
     set.hooks = instanced(hook, metal('#a2a5ad'), MAX, group); set.hookShadows = cast(set.hooks, hook.clone(), MAX);
-    set.pins = instanced(mergeGeometries([ball(0.13, 0, low - 0.7, WALL + 0.08), ball(0.075, 0, HALF_THICK + 0.03, 0.72)]), metal('#e4e6ea', 0.12), MAX, group);
-    set.studs = instanced(new THREE.SphereGeometry(0.15, 14, 10), new THREE.MeshBasicMaterial(), 90, group); for (let i = 0; i < 90; i++) set.studs.setColorAt(i, WHITE);
+    set.pins = instanced(mergeGeometries([ball(0.13, 0, low - 0.7, WALL + 0.08), ...[0.52, -1.3].map(z => new THREE.CylinderGeometry(0.085, 0.1, 0.05, 20).translate(0, HALF_THICK + 0.02, z))]), metal('#e4e6ea', 0.12), MAX, group);
 
     // Rails: two wires on posts, lit from within after dark
     const steel = set.wire = new THREE.MeshStandardMaterial({ color: '#8b8f98', metalness: 1, roughness: 0.2, envMapIntensity: 1.5, emissive: '#8fe6ff', emissiveIntensity: 0 }), post = metal('#a2a5ad', 0.3);
@@ -226,7 +246,7 @@ export function createWorld(canvas, knobs) {
       const pts = [], step = 5, at = i => { const a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, q = R * 0.8 + 0.045; return [r.pts[i][0] + r.side * (b[1] - a[1]) / l * q, r.pts[i][1] - r.side * (b[0] - a[0]) / l * q, r.pts[i][2]]; };
       for (let i = 0; i < r.pts.length - 2; i += step) pts.push(at(i));
       pts.push(at(r.pts.length - 1));
-      const wires = [0.3, -0.3].flatMap(z => [tube(pts.map(p => [p[0], p[1], p[2] + z]), 0.045, pts.length * 2, 7), ball(0.06, pts[0][0], pts[0][1], pts[0][2] + z, 8), ball(0.06, pts.at(-1)[0], pts.at(-1)[1], pts.at(-1)[2] + z, 8)]), legs = [];
+      const wires = [0.3, -0.3].flatMap(z => [tube(pts.map(p => [p[0], p[1], p[2] + z]), 0.045, pts.length * 3, 12), ball(0.06, pts[0][0], pts[0][1], pts[0][2] + z, 8), ball(0.06, pts.at(-1)[0], pts.at(-1)[1], pts.at(-1)[2] + z, 8)]), legs = [];
       let run = 0, next = 0.5;
       for (let k = 1; k < pts.length; k++) {
         run += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); if (run < next) continue;
@@ -239,7 +259,7 @@ export function createWorld(canvas, knobs) {
     }
 
     const map = marbleTexture(PAINT[knobs.marbleStyle] ?? PAINT.glass);
-    set.marble = new THREE.Mesh(new THREE.SphereGeometry(R, 40, 28), new THREE.MeshPhysicalMaterial({ map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.4 })); group.add(set.marble);
+    set.marble = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 40), glassy(new THREE.MeshPhysicalMaterial({ map, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.5 }))); group.add(set.marble);
     const ballShadow = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 20), CAST[0][0]); ballShadow.renderOrder = -8; ballShadow.frustumCulled = false; set.marble.add(ballShadow);
 
     const bowl = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * 1.45; bowl.push(new THREE.Vector2(Math.sin(a) * 0.72, -Math.cos(a) * 0.72)); }
@@ -266,12 +286,12 @@ export function createWorld(canvas, knobs) {
     dark += (want - dark) * (lastT === null ? 1 : 1 - Math.exp(-dt * 3.2));
     const swing = knobs.sunMoves ? lerp(-1.25, 1.25, m.day) : -1.05, dusk = smooth(0.08, 0.4, dark) * (1 - smooth(0.5, 0.95, dark));
     U.uNight.value = dark; U.uSun.value.set(swing, -0.42 - 0.3 * (1 - Math.abs(swing) / 1.25));
-    U.uSunCol.value.set(mood.minor ? '#f3f3ff' : '#fff1dc').lerp(col.set(mood.minor ? '#ff9fb4' : '#ff9d5c'), dusk * 0.85).lerp(col.set('#6f8dff'), smooth(0.6, 1, dark));
-    U.uSunPow.value = lerp(0.5, 0.05, dark); U.uAmb.value.setRGB(0.61, 0.625, 0.67).lerp(col.setRGB(0.40, 0.34, 0.47), dusk * 0.8).lerp(col.setRGB(0.028, 0.036, 0.062), smooth(0.35, 1, dark));
+    U.uSunCol.value.set(mood.minor ? '#f3f3ff' : '#fff1dc').lerp(col.set(mood.minor ? '#ff7d9c' : '#ff8a45'), dusk * 0.85).lerp(col.set('#6f8dff'), smooth(0.6, 1, dark));
+    U.uSunPow.value = lerp(0.46, 0.05, dark) + dusk * 0.2; U.uAmb.value.setRGB(0.61, 0.625, 0.67).lerp(col.setRGB(0.33, 0.24, 0.44), dusk * 0.9).lerp(col.setRGB(0.028, 0.036, 0.062), smooth(0.35, 1, dark));
     U.uInk.value = knobs.ink; U.uWindows.value = knobs.windows; U.uPattern.value = { panels: 0, score: 1, plain: 2 }[knobs.wall] ?? 0;
-    hemi.intensity = lerp(1.7, 0.22, dark); sun.intensity = lerp(2.4, 0.12, dark); sun.color.copy(U.uSunCol.value); scene.environmentIntensity = lerp(0.75, 0.14, dark);
+    hemi.intensity = lerp(1.7, 0.22, dark); sun.intensity = lerp(2.4, 0.12, dark); sun.color.copy(U.uSunCol.value); scene.environmentIntensity = lerp(0.75, 0.24, dark);
     bloom.enabled = TIERS[tier].bloom && knobs.bloom > 0; bloom.strength = knobs.bloom * lerp(0.35, 0.8, dark);
-    U.uEdge.value = lerp(0.4, 1.9, dark); set.wire.emissiveIntensity = lerp(0, 0.75, dark);
+    U.uImpact.value = knobs.impact; set.wire.emissiveIntensity = lerp(0, 0.75, dark);
     return m;
   }
 
@@ -282,7 +302,7 @@ export function createWorld(canvas, knobs) {
     const shot = film(t), jumped = lastT !== null && Math.abs(t - lastT) > 0.35;
     for (const k in slip) { if (jumped) slip[k] = focus[k] - shot[k]; slip[k] *= Math.exp(-dt * 5); focus[k] = shot[k] + slip[k]; }
     for (const k in view) view[k] += (aim[k] - view[k]) * (1 - Math.exp(-dt * 8));
-    const yaw = view.yaw - focus.lean * 0.2 * knobs.lean, pitch = view.pitch, dist = (tall ? 14.5 : 14 + focus.dist * 3) * view.zoom * knobs.zoom;
+    const yaw = view.yaw - focus.lean * 0.2 * knobs.lean, pitch = view.pitch, dist = (tall ? 12 : 10.2 + focus.dist * 2) * view.zoom * knobs.zoom;
     if (Math.abs(view.inset - lastInset) > 0.4) { const w = canvas.clientWidth, h = canvas.clientHeight; lastInset = view.inset; if (lastInset > 1) camera.setViewOffset(w, h, 0, lastInset / 2, w, h); else camera.clearViewOffset(); camera.updateProjectionMatrix(); }
     camera.position.set(focus.x + Math.sin(yaw) * Math.cos(pitch) * dist, focus.y - 0.5 + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist); camera.lookAt(focus.x, focus.y - 0.5, 0);
     wall.position.x = focus.x; wall.position.y = focus.y; sun.target.position.set(focus.x, focus.y, 0); sun.position.set(focus.x - U.uSun.value.x * 10, focus.y - U.uSun.value.y * 10, 10);
@@ -306,7 +326,7 @@ export function createWorld(canvas, knobs) {
         const a = base + (hash(i, k, 1) - 0.5) * 2.5, v = (5 + 11 * hash(i, k, 2)) * (0.6 + 0.6 * force), slowed = (1 - Math.exp(-age * 3.2)) / 3.2, vx = Math.cos(a) * v, vy = Math.sin(a) * v;
         const life = 0.35 + 0.4 * hash(i, k, 3), left = 1 - age / life; if (left <= 0) continue;
         const cy = vy * Math.exp(-age * 3.2) - G * 0.5 * age;
-        mat.compose(pos.set(px + vx * slowed, py + vy * slowed - 0.25 * G * age * age, 0.9 * (hash(i, k, 4) - 0.3) + age * 2 * hash(i, k, 5)), quat.setFromAxisAngle(Z, Math.atan2(cy, vx)), size.set(0.55 * left * (0.4 + hash(i, k, 6)), left + 0.2, left + 0.2));
+        mat.compose(pos.set(px + vx * slowed, py + vy * slowed - 0.25 * G * age * age, 0.9 * (hash(i, k, 4) - 0.3) + age * 2 * hash(i, k, 5)), quat.setFromAxisAngle(Z, Math.atan2(cy, vx)), size.setScalar((0.07 + 0.13 * hash(i, k, 6)) * Math.sqrt(left)).multiply(pos2.set(1 + Math.hypot(vx, cy) * 0.05, 1, 1)));
         sparks.setMatrixAt(n, mat); sparks.setColorAt(n++, col.copy(q.color).multiplyScalar(lerp(1, 2.4, dark)));
       }
     }
@@ -314,8 +334,8 @@ export function createWorld(canvas, knobs) {
 
     // ---- Marble
     set.marble.position.copy(spot); U.uMPos.value.copy(spot); lamp.position.copy(spot); halo.position.set(spot.x, spot.y, spot.z - 0.55); lamp.color.copy(U.uMCol.value);
-    U.uMPow.value = knobs.glow * (lerp(0.16, 1.15, dark) + flash * lerp(0.2, 0.8, dark)); lamp.intensity = knobs.glow * (lerp(3, 20, dark) + flash * 16); halo.material.uniforms.uK.value = knobs.glow * lerp(0, 0.42, dark) * (1 + flash);
-    set.marble.material.emissiveIntensity = knobs.glow * (lerp(0.12, 2.6, dark) + flash * 0.9);
+    U.uMPow.value = knobs.glow * (lerp(0.16, 1.15, dark) + flash * lerp(0.1, 0.8, dark)); lamp.intensity = knobs.glow * (lerp(3, 20, dark) + flash * 16); halo.material.uniforms.uK.value = knobs.glow * lerp(0, 0.42, dark) * (1 + flash);
+    set.marble.material.emissiveIntensity = knobs.glow * (knobs.marbleStyle === 'lamp' ? 0.32 : 1) * (lerp(0.12, 2.6, dark) + flash * 0.9);
     const dx = spot.x - last[0], dy = spot.y - last[1]; last = [spot.x, spot.y];
     if (Math.hypot(dx, dy) < 3 && t > track.t0) { quat.setFromAxisAngle(Z, -(Math.abs(dx) > 1e-5 ? Math.sign(dx) : 0) * Math.hypot(dx, dy) / R * 0.8); set.marble.quaternion.premultiply(quat); }
     trail.visible = knobs.trail && t > track.t0 + 0.05 && t < track.t1 + 0.4;
@@ -337,22 +357,19 @@ export function createWorld(canvas, knobs) {
       if (Math.abs(s.y - focus.y) > reach || Math.abs(s.x - focus.x) > wide || n >= MAX) continue;
       const age = t - s.t, hot = age >= 0 && age < 3, spring = hot ? Math.sin(age * 34) * Math.exp(-age * 8) * 0.3 * (0.4 + s.vel) * (0.3 + force) : 0, a = Math.atan2(-s.nx, s.ny);
       put(set.tiles, n, s.x - s.nx * spring, s.y - s.ny * spring, PAD_Z, a, s.hw, 1, 1); put(set.hooks, n, s.x, s.y, 0, a); put(set.pins, n, s.x, s.y, 0, a);
-      set.glow.setXYZ(n, s.color.r, s.color.g, s.color.b); set.hit.setX(n, hot ? Math.min(1, age * 60 + 0.4) * Math.exp(-age * 3) * (0.35 + 0.65 * s.vel) : 0); n++;
+      col.copy(s.color); if (knobs.keys === 'touch') col.lerp(IVORY, age < 0 ? 1 : Math.exp(-age * 14)); // ivory until the marble wakes it
+      const over = t - track.t1 - Math.hypot(s.x - track.end[0], s.y - track.end[1]) / 16, cheer = over > 0 ? Math.exp(-over * 3) * 0.8 : 0; // the last landing sends a wave of light back up the run
+      set.glow.setXYZ(n, col.r, col.g, col.b); set.hit.setXY(n, Math.max(cheer, hot ? Math.min(1, age * 60 + 0.4) * Math.exp(-age * 3.4) * (0.35 + 0.65 * s.vel) * (0.4 + 0.86 * force) : 0), hot ? age : 9); n++;
     }
     for (const q of [set.tiles, set.hooks, set.pins]) done(q, n);
     for (const q of [...set.tileShadows, ...set.hookShadows]) q.count = n;
-    set.glow.needsUpdate = set.hit.needsUpdate = true; shown = n; n = 0;
-    for (const s of track.studs) { // notes that ring while the marble glides by
-      if (Math.abs(s.y - focus.y) > reach || Math.abs(s.x - focus.x) > wide || n >= 90) continue;
-      const age = t - s.t, on = age >= 0 ? 0.35 + 0.65 * Math.exp(-age * 2.5) : 0; put(set.studs, n, s.x, s.y, s.z + 0.1, 0, 1 + (age >= 0 ? 1.3 * Math.exp(-age * 7) : 0));
-      set.studs.setColorAt(n++, col.setRGB(0.12, 0.13, 0.16).lerp(probeColor.copy(s.color).multiplyScalar(lerp(1.1, 2.4, dark)), on));
-    }
-    done(set.studs, n);
+    for (const q of set.glowShadows) q.visible = TIERS[tier].glowShadows && dark > 0.12;
+    set.glow.needsUpdate = set.hit.needsUpdate = true; shown = n;
     for (const r of set.rails) r.holder.visible = r.x1 > focus.x - wide - 6 && r.x0 < focus.x + wide + 6 && r.y1 > focus.y - reach - 5 && r.y0 < focus.y + reach + 5;
+    beams.visible = knobs.beams && tier !== 'low'; beams.position.x = focus.x; beams.position.y = focus.y;
     dust.visible = knobs.dust && TIERS[tier].dust > 0; dust.material.uniforms.uAt.value.set(focus.x, focus.y, 0); dust.material.uniforms.uTime.value = clock;
     lastT = t; composer.render(dt); return m;
   }
-  const probeColor = new THREE.Color();
 
   /** Steps the detail down when this device cannot keep up. */
   function pace(dt) {
@@ -361,7 +378,7 @@ export function createWorld(canvas, knobs) {
     if (slow > 0.55 && tier !== 'low') { tier = tier === 'high' ? 'medium' : 'low'; slow = 0; applyTier(); }
   }
   function setQuality() { slow = 0; tier = knobs.quality === 'auto' ? (matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4 ? 'medium' : 'high') : knobs.quality; applyTier(); }
-  function setMarble() { const m = set.marble.material, map = marbleTexture(PAINT[knobs.marbleStyle] ?? PAINT.glass); m.map.dispose(); m.map = m.emissiveMap = map; }
+  function setMarble() { const m = set.marble.material, map = marbleTexture(PAINT[knobs.marbleStyle] ?? PAINT.glass); m.map.dispose(); m.map = map; }
   setQuality(); new ResizeObserver(resize).observe(canvas); resize();
   return { build, frame, pace, plan, paint, setQuality, setMarble, aim, tier: () => tier, night: () => dark, stats: () => ({ tiles: shown, tier, night: +dark.toFixed(2), triangles: renderer.info.render.triangles }), marbleSpot: () => set.marble.position.clone(), focus: () => ({ ...focus }) };
 }

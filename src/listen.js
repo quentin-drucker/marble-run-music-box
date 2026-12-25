@@ -55,7 +55,7 @@ export async function analyze(x, breathe = async () => {}) {
  */
 export function pickHits(heard, density = 0.5) {
   const length = heard.x.length / RATE, enough = Math.max(1, length / 6);
-  let hits = onsets(heard, density, 1);
+  let hits = fill(onsets(heard, density, 1), heard, density);
   for (const ease of [0.6, 0.3]) if (hits.length < enough) hits = onsets(heard, 1, ease);
   if (hits.length < enough) {
     const every = Math.round(RATE / HOP * (2.4 - 1.4 * density)), swells = [];
@@ -67,6 +67,17 @@ export function pickHits(heard, density = 0.5) {
     if (swells.length > hits.length) hits = name(heard, swells, Math.max(...swells.map(o => o.s)));
   }
   return hits;
+}
+
+/** A long gap becomes a rail, and rails should mean quiet. If the music carries on in there, give its beats tiles too. */
+function fill(hits, heard, density) {
+  if (density >= 1 || !hits.length) return hits;
+  const spare = onsets(heard, 1, 1).sort((a, b) => b.vel - a.vel), out = [...hits];
+  for (let i = 0; i < out.length - 1; i++) {
+    const a = out[i].t, b = out[i + 1].t; if (b - a < 0.75) continue;
+    const s = spare.find(h => h.t > a + 0.25 && h.t < b - 0.25); if (s) out.splice(i-- + 1, 0, s);
+  }
+  return out;
 }
 
 function onsets(heard, density, ease) {

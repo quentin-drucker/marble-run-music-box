@@ -60,3 +60,10 @@ test('mood: key and energy', () => {
   const m = readMood([...Array(5)].map((_, i) => ({ t: i, pitch: 60, vel: 0.5 })).concat([...Array(60)].map((_, i) => ({ t: 10 + i * 0.12, pitch: 60, vel: 0.9 }))), 20);
   assert.ok(m.at(13).energy > 0.9 && m.at(2).energy < 0.3);
 });
+
+test('recordings: quiet beats inside a long gap get tiles, so no rail runs over them', async () => {
+  // Loud notes 1.5 s apart with soft ones between: a low density would otherwise skip the soft ones.
+  const x = wave(t => { const k = Math.floor(t / 0.5), a = k % 3 ? 0.09 : 0.8; return a * Math.sin(2 * Math.PI * (300 + 60 * (k % 5)) * t) * Math.exp(-(t % 0.5) * 9); });
+  const track = buildTrack(pickHits(await analyze(x), 0)), inner = track.rails.slice(1).filter(r => r.t1 < 13);
+  for (const r of inner) for (let b = 0.5; b < 13.5; b += 0.5) assert.ok(!(b > r.t0 + 0.06 && b < r.t1 - 0.06), `beat ${b} under rail ${r.t0.toFixed(2)}-${r.t1.toFixed(2)}`);
+});

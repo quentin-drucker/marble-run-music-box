@@ -1,6 +1,6 @@
 import '@fontsource-variable/epilogue';
 import './style.css';
-import { SONGS, hitsFromNotes } from './songs.js';
+import { SONGS, hitsFromNotes, breathe } from './songs.js';
 import { parseMidi } from './midi.js';
 import { analyze, pickHits, RATE } from './listen.js';
 import { buildTrack } from './track.js';
@@ -10,13 +10,13 @@ import * as sound from './sound.js';
 const $ = id => document.getElementById(id);
 const DEFAULTS = {
   song: 'carol', loop: false,
-  sweep: 0.55, glide: 0.5, twists: 0.55, density: 0.5, layout: 1,
+  sweep: 0.55, glide: 0.55, twists: 0.55, density: 0.5, layout: 1,
   mood: 'auto', sunMoves: true, ink: 0.85, windows: 0.9, glow: 0.7, wall: 'panels',
-  impact: 0.7, rings: true, sparks: true, trail: true, dust: true, bloom: 0.6, palette: 'neon', marbleStyle: 'glass',
-  calm: 0.7, zoom: 1.05, lean: 0.5, quality: 'auto',
+  impact: 0.7, rings: true, sparks: true, trail: true, dust: true, beams: true, autoHide: true, bloom: 0.5, palette: 'rainbow', keys: 'color', marbleStyle: 'glass',
+  calm: 0.7, zoom: 1, lean: 0.5, quality: 'auto',
   voice: 'auto', speed: 1, music: 0.8, marble: 0.4, chimeAlong: false,
 };
-const KEY = 'marble-run-music-box-2';
+const KEY = 'marble-run-music-box-3';
 const knobs = { ...DEFAULTS };
 try { const old = JSON.parse(localStorage.getItem(KEY)) ?? {}; for (const k in DEFAULTS) if (typeof old[k] === typeof DEFAULTS[k]) knobs[k] = old[k]; } catch { /* private mode or damaged data: defaults are fine */ }
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) Object.assign(knobs, { calm: 1, lean: 0, sparks: false });
@@ -33,8 +33,8 @@ const begin = () => sound.start(song, track, at, voice(), speed());
 function load(next, { play = false } = {}) { sound.stop(); song = next; make(); at = track.t0; setMode('ready'); if (play) go(); }
 /** Builds the run for the current song and track settings. */
 function make() {
-  song.hits ??= hitsFromNotes(song.notes);
-  track = buildTrack(song.hits, { seed: knobs.layout, sweep: knobs.sweep, glide: knobs.glide, twists: knobs.twists });
+  if (song.notes) { song.score = breathe(song.notes, song.cuts, knobs.glide); song.hits = hitsFromNotes(song.score); }
+  track = buildTrack(song.hits, { seed: knobs.layout, sweep: knobs.sweep, twists: knobs.twists });
   song.end = Math.max(track.t1 + 1.6, song.buffer?.duration ?? 0);
   world.build(track, song.hits, song.end); drawStrip(); showSong();
 }
@@ -46,7 +46,7 @@ async function go() {
   setMode('playing');
 }
 function hold() { sound.pause(); setMode('paused'); }
-function setMode(m) { mode = m; const on = m === 'playing'; $('play').classList.toggle('on', on); $('play').lastElementChild.textContent = on ? 'Pause' : 'Play'; }
+function setMode(m) { mode = m; if (m !== 'ready') wakeUi(); const on = m === 'playing'; $('play').classList.toggle('on', on); $('play').lastElementChild.textContent = on ? 'Pause' : 'Play'; }
 const toggle = () => mode === 'playing' ? hold() : go();
 function seek(t) { at = Math.max(track.t0, Math.min(song.end - 0.05, t)); resound(); }
 /** Restarts the scheduler in place after the position, speed or voice changes. */
@@ -72,7 +72,7 @@ function drawStrip() {
   if (!track) return;
   const w = strip.clientWidth, h = strip.clientHeight, q = Math.min(devicePixelRatio, 2); if (!w) return;
   strip.width = w * q; strip.height = h * q; paper = null;
-  const marks = [...track.tiles, ...track.studs], ps = marks.map(m => m.pitch), lo = ps.reduce((a, b) => Math.min(a, b)), hi = ps.reduce((a, b) => Math.max(a, b)), r = Math.max(1.2, Math.min(2.6, w / marks.length * 0.8));
+  const marks = track.tiles, ps = marks.map(m => m.pitch), lo = ps.reduce((a, b) => Math.min(a, b)), hi = ps.reduce((a, b) => Math.max(a, b)), r = Math.max(1.2, Math.min(2.6, w / marks.length * 0.8));
   paper = [false, true].map(lit => { // punched paper: plain ahead of the marble, glowing behind it
     const c = document.createElement('canvas'); c.width = strip.width; c.height = strip.height; const g = c.getContext('2d'); g.scale(q, q);
     g.fillStyle = lit ? '#2b303b' : '#e4e1d8'; g.fillRect(0, 0, w, h);
@@ -110,7 +110,7 @@ const recolor = () => { world.paint(); drawStrip(); };
 const TABS = {
   Songs: 'songs',
   Track: [
-    range('sweep', 'Sideways travel', remake, { late: true }), range('glide', 'Glides between notes', remake, { late: true }), range('twists', 'Loop-the-loops', remake, { late: true }),
+    range('sweep', 'Sideways travel', remake, { late: true }), range('glide', 'Silent rail rides', remake, { late: true }), range('twists', 'Loop-the-loops', remake, { late: true }),
     range('density', 'Bounces in recordings', () => { if (!song.heard) return; const hits = pickHits(song.heard, knobs.density); if (hits.length) { song.hits = hits; remake(); } }, { late: true }),
     { kind: 'button', name: 'Build a different layout', then: () => { knobs.layout++; remake(); } },
   ],
@@ -120,11 +120,12 @@ const TABS = {
   ],
   Effects: [
     range('impact', 'Note impact'), range('bloom', 'Neon haze'), chips('palette', 'Colors', PALETTES, recolor), chips('marbleStyle', 'Marble', MARBLES, world.setMarble),
-    { kind: 'checks', items: [check('rings', 'Rings'), check('sparks', 'Sparks'), check('trail', 'Trail'), check('dust', 'Dust')] },
+    chips('keys', 'Keys', { color: 'Always colorful', touch: 'Color on touch' }),
+    { kind: 'checks', items: [check('rings', 'Rings'), check('sparks', 'Sparks'), check('trail', 'Trail'), check('dust', 'Dust'), check('beams', 'Light beams')] },
   ],
   Camera: [
     range('zoom', 'Distance', null, { min: 0.6, max: 1.8 }), range('calm', 'Calmness', world.plan), range('lean', 'Lean into turns'),
-    chips('quality', 'Detail', { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' }, world.setQuality),
+    chips('quality', 'Detail', { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' }, world.setQuality), { kind: 'checks', items: [check('autoHide', 'Hide controls while playing')] },
   ],
   Sound: [
     chips('voice', 'Tiles sound like', { auto: 'Match the song', ...sound.VOICES }, () => { if (mode === 'playing') resound(); else { sound.wake(); sound.stop(); if (mode === 'paused') setMode('ready'); sound.resume(); sound.playNote(voice(), 72); } }),
@@ -141,7 +142,7 @@ function control(c) {
     // Rebuilding the run waits for the slider to be let go; everything else follows it live.
     const say = () => { l.querySelector('output').textContent = c.key === 'density' && song?.heard ? `${song.hits.length} tiles` : c.show(Number(n.value)); n.style.setProperty('--at', `${(n.value - c.min) / (c.max - c.min) * 100}%`); };
     n.oninput = () => { say(); if (!c.late) { knobs[c.key] = Number(n.value); changed(c); } }; if (c.late) n.onchange = () => { knobs[c.key] = Number(n.value); changed(c); show(); };
-    l.append(n); controls.push(() => { n.value = knobs[c.key]; say(); if (c.key === 'density') { l.classList.toggle('off', !song?.heard); n.disabled = !song?.heard; } }); return l;
+    l.append(n); controls.push(() => { n.value = knobs[c.key]; say(); if (c.key === 'density') l.hidden = !song?.heard; if (c.key === 'glide') l.hidden = Boolean(song?.heard); }); return l;
   }
   const f = Object.assign(document.createElement('fieldset'), { innerHTML: `<legend>${c.name}</legend><div class="chips" role="radiogroup" aria-label="${c.name}"></div>` }), box = f.lastElementChild; f.id = c.key;
   for (const [v, name] of Object.entries(c.options)) { const b = Object.assign(document.createElement('button'), { textContent: name }); b.dataset.v = v; b.setAttribute('role', 'radio'); b.onclick = () => { knobs[c.key] = v; changed(c); }; box.append(b); }
@@ -161,7 +162,7 @@ arrows($('tabs'));
 const dice = Object.assign(document.createElement('button'), { className: 'dice', textContent: 'Surprise me' }); $('tabs').append(dice);
 dice.onclick = () => {
   const old = { ...knobs }, any = o => Object.keys(o)[Math.floor(Math.random() * Object.keys(o).length)], r = (a, b) => Math.round((a + Math.random() * (b - a)) * 20) / 20;
-  Object.assign(knobs, { sweep: r(0.2, 1), glide: r(0.2, 1), twists: r(0.3, 1), layout: knobs.layout + 1, wall: any(WALLS), palette: any(PALETTES), marbleStyle: any(MARBLES), mood: ['auto', 'auto', 'dusk', 'night', 'day'][Math.floor(Math.random() * 5)], impact: r(0.5, 1), bloom: r(0.3, 1), glow: r(0.4, 1), zoom: r(0.9, 1.35) });
+  Object.assign(knobs, { sweep: r(0.2, 1), glide: r(0.2, 1), twists: r(0.3, 1), layout: knobs.layout + 1, wall: any(WALLS), palette: any(PALETTES), marbleStyle: any(MARBLES), mood: ['auto', 'auto', 'dusk', 'night', 'day'][Math.floor(Math.random() * 5)], impact: r(0.5, 1), bloom: r(0.3, 1), glow: r(0.4, 1), zoom: r(0.85, 1.25), keys: Math.random() < 0.7 ? 'color' : 'touch' });
   refresh(); say('New mix.', ['Undo', () => { Object.assign(knobs, old); refresh(); }]);
 };
 function show() { for (const c of controls) c(); $('loop').setAttribute('aria-pressed', knobs.loop); }
@@ -180,7 +181,15 @@ $('openSongs').onclick = () => openPanel(!$('panel').hidden && tab === 'Songs' ?
 $('openSettings').onclick = () => { if (tab !== 'Songs') lastTab = tab; openPanel(!$('panel').hidden && tab !== 'Songs' ? null : lastTab); };
 $('close').onclick = () => { const b = tab === 'Songs' ? 'openSongs' : 'openSettings'; openPanel(null); $(b).focus(); };
 // Keep the marble centered in whatever space the dock leaves free
-new ResizeObserver(() => { world.aim.inset = Math.min(innerHeight * 0.6, Math.max(0, $('dock').offsetHeight - 60)); }).observe($('dock'));
+const insetFor = () => { world.aim.inset = document.body.classList.contains('watching') ? 0 : Math.min(innerHeight * 0.6, Math.max(0, $('dock').offsetHeight - 60)); };
+new ResizeObserver(insetFor).observe($('dock'));
+
+// While a song plays and nobody is reaching for the controls, only the marble is left on screen
+let idle; const stay = () => mode !== 'playing' || !knobs.autoHide || !$('panel').hidden || !$('piano').hidden || $('toast').classList.contains('show') || document.querySelector('#dock :focus-visible, header :focus-visible, #dock :hover, header :hover');
+function wakeUi() { document.body.classList.remove('watching'); insetFor(); clearTimeout(idle); idle = setTimeout(function rest() { if (stay()) { idle = setTimeout(rest, 1000); return; } document.body.classList.add('watching'); insetFor(); }, 2600); }
+for (const e of ['pointermove', 'pointerdown', 'keydown', 'focusin']) addEventListener(e, wakeUi, { passive: true });
+$('full').hidden = !document.fullscreenEnabled;
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
 
 // ---------- Player buttons
 $('play').onclick = toggle;

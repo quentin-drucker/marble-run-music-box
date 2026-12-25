@@ -97,31 +97,6 @@ class Hash {
 
 export const tileHalfWidth = pitch => 0.86 - 0.3 * Math.max(0, Math.min(1, (pitch - 45) / 45));
 
-/**
- * Chooses stretches where the marble leaves the tiles and glides on a rail. The quietest run of notes is
- * picked; those notes still sound, and light a stud on the rail as the marble rolls past.
- */
-export function planGlides(hits, amount, seed = 1) {
-  if (amount <= 0 || hits.length < 8) return { hits, studs: [] };
-  const rand = rng(seed + 77), every = 11 - 7.5 * amount, skip = new Set();
-  let from = hits[0].t + 1.5 + rand() * 1.5;
-  while (from < hits.at(-1).t - 3) {
-    const size = [0.8, 1.05, 1.35, 2][Math.floor(rand() * 4)], until = from + every * 0.6;
-    let best = null, natural = false;
-    for (let i = 1; i < hits.length - 2 && hits[i].t < until; i++) {
-      if (hits[i].t < from) continue;
-      if (hits[i + 1].t - hits[i].t > 0.7) natural = true; // the song already leaves room here
-      let j = i + 1, cost = 0;
-      while (j < hits.length - 1 && hits[j].t - hits[i].t < size) cost += 0.25 + hits[j++].vel ** 2 + (hits[j].count > 1 ? 0.2 : 0);
-      if (hits[j].t - hits[i].t < size || j - i > 14) continue;
-      cost = cost / (hits[j].t - hits[i].t) - hits[j].vel * 1.5 + rand() * 0.6; // and land on a strong note
-      if (!best || cost < best.cost) best = { i, j, cost };
-    }
-    if (best && !natural) { for (let k = best.i + 1; k < best.j; k++) skip.add(k); from = hits[best.j].t + every * (0.55 + rand() * 0.5); } else from += every * 0.6;
-  }
-  return { hits: hits.filter((_, k) => !skip.has(k)), studs: hits.filter((_, k) => skip.has(k)) };
-}
-
 /** Splits the song into phrases, each with a direction and a way of moving. */
 function planPhrases(hits, sweep, rand) {
   const out = []; let side = 1, i = 0, lean = 0;
@@ -143,20 +118,16 @@ function planPhrases(hits, sweep, rand) {
 
 /**
  * hits: [{t, pitch}] sorted, at least ~0.1 s apart. Returns the whole run.
- * sweep: how far phrases travel sideways. glide: how often notes give way to rails. twists: loop-the-loops.
+ * sweep: how far phrases travel sideways. Rails only ever fill real gaps between notes. twists: loop-the-loops.
  */
-export function buildTrack(all, { seed = 1, sweep = 0.6, glide = 0.5, twists = 0.5 } = {}) {
+export function buildTrack(all, { seed = 1, sweep = 0.6, twists = 0.5 } = {}) {
   if (!all.length) throw new Error('No notes to build a track from');
-  const { hits, studs } = planGlides(all.map(h => ({ vel: 0.7, count: 1, ...h })), glide, seed);
+  const hits = all.map(h => ({ vel: 0.7, count: 1, ...h }));
   let best;
   for (let k = 0; k < 4 && !(best?.forced === 0 && best.freed.length <= hits.length * 0.02); k++) { // an unlucky corner: start over with other dice
     const run = attempt(hits, seed + k * 101, { sweep, twists }, best?.forced);
     if (run && (!best || run.forced < best.forced || (run.forced === best.forced && run.freed.length < best.freed.length))) best = run;
   }
-  best.studs = [...studs, ...best.freed].sort((a, b) => a.t - b.t).map(h => {
-    const s = best.segs[lastBefore(best.segs, h.t, 't0')], a = segAt(s, h.t - 0.01), b = segAt(s, h.t + 0.01), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return { ...h, x: a[0] + (b[1] - a[1]) / l * (s.side ?? 1) * 0.86, y: a[1] - (b[0] - a[0]) / l * (s.side ?? 1) * 0.86, z: a[2] };
-  });
   return best;
 }
 
@@ -223,7 +194,7 @@ function attempt(wanted, seed, { sweep, twists }, beat = Infinity) {
         push([fly(from, to, at.p, v)], v, bias);
       }
     }
-    if (dt > 0.46) {
+    if (dt > 0.46 && !hits[i].busy) { // a rail means silence, so never over a note that lost its tile
       const rushed = !last && i + 2 < hits.length && hits[i + 2].t - to < 0.165; // a longer drop off the rail leaves room to turn under it
       const lap = 2 * Math.PI * LOOP_R / 7.5 + 0.75;
       for (const side of [1, -1]) for (const f1 of dt < 0.7 ? [0.17, 0.22] : [0.24, 0.32, 0.42]) for (const f2 of dt < 0.7 ? [0.13, 0.18] : [0.2, 0.15, 0.34, 0.42]) for (const vx of [4, 6.5, 9.5]) for (const vy of [1, 4, -3]) for (const dip of [0, 0.22]) {
@@ -277,8 +248,8 @@ function attempt(wanted, seed, { sweep, twists }, beat = Infinity) {
     }
     if (!pick && (budget-- <= 0 || i < 0 || work-- <= 0)) {
       // Boxed in. Let the next note go without a tile: it still sounds, and the longer flight has room to escape.
-      if (work > 0 && i >= 0 && i < hits.length - 2 && hits[i + 2].t - hits[i].t < 6) {
-        freed.push(...hits.splice(i + 1, 1)); phrases.splice(i + 1, 1); frames.length = i + 1; budget = 12;
+      if (work > 0 && i >= 0 && i < hits.length - 2 && hits[i + 2].t - hits[i].t < 0.8) {
+        freed.push(...hits.splice(i + 1, 1)); hits[i] = { ...hits[i], busy: true }; phrases.splice(i + 1, 1); frames.length = i + 1; budget = 12;
         continue;
       }
       // Out of patience: take the least bad way through rather than fail.
