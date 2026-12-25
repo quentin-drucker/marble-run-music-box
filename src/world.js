@@ -50,7 +50,7 @@ function marbleTexture(paint) {
 
 /** Everything that lights the wall, in one place. The shadow shapes call the same function with a light left out. */
 const SHADE = `
-  uniform float uNight, uSunPow, uMPow, uInk, uWindows, uImpact; uniform vec2 uSun; uniform vec3 uSunCol, uAmb, uMCol, uMPos; uniform int uPattern, uRings;
+  uniform float uOut, uNight, uSunPow, uMPow, uInk, uWindows, uImpact; uniform vec2 uSun; uniform vec3 uSunCol, uAmb, uMCol, uMPos; uniform int uPattern, uRings;
   uniform vec4 uRing[${RINGS}]; uniform vec3 uRingCol[${RINGS}];
   float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
@@ -75,7 +75,7 @@ const SHADE = `
       albedo *= 1.0 - 0.22 * inside(l, px) * step(y, 5.75);
     }
     vec3 light = uAmb * mix(1.0 - 0.34 * uInk, 1.0, sun) + uSunCol * uSunPow * mix(1.0, windows(p), uWindows) * mix(1.0 - uInk, 1.0, sun);
-    vec2 to = p - uMPos.xy; float h = uMPos.z + 3.4, fall = pow(h * h / (h * h + dot(to, to)), 1.5);
+    vec2 to = p - uMPos.xy; float h = uMPos.z + 3.4, fall = pow(h * h / (h * h + dot(to, to)), 1.5 + 2.5 * uOut); // in a blackout the marble lights only a small pool
     light += uMCol * uMPow * fall * mix(1.0 - uInk * smoothstep(0.12, 0.5, uNight), 1.0, marble); // by day the sun drowns out the marble's shadows
     vec3 c = albedo * light;
     for (int i = 0; i < ${RINGS}; i++) {
@@ -113,7 +113,7 @@ export function createWorld(canvas, knobs) {
   let set = null, track = null, mood = null, end = 1, film = null, tall = false, tier = 'high', slow = 0, last = [0, 0], shown = 0, lastT = null, dark = 0, forced = 0;
 
   const U = {
-    uNight: { value: 0 }, uSunPow: { value: 0.4 }, uMPow: { value: 0.2 }, uInk: { value: 0.8 }, uWindows: { value: 1 }, uImpact: { value: 0.7 }, uSun: { value: new THREE.Vector2(-1, -0.5) }, uSunCol: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uMCol: { value: new THREE.Color() }, uMPos: { value: new THREE.Vector3() }, uPattern: { value: 0 }, uRings: { value: RINGS },
+    uNight: { value: 0 }, uOut: { value: 0 }, uSunPow: { value: 0.4 }, uMPow: { value: 0.2 }, uInk: { value: 0.8 }, uWindows: { value: 1 }, uImpact: { value: 0.7 }, uSun: { value: new THREE.Vector2(-1, -0.5) }, uSunCol: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uMCol: { value: new THREE.Color() }, uMPos: { value: new THREE.Vector3() }, uPattern: { value: 0 }, uRings: { value: RINGS },
     uRing: { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) }, uRingCol: { value: Array.from({ length: RINGS }, () => new THREE.Color()) }, 
   };
 
@@ -152,10 +152,10 @@ export function createWorld(canvas, knobs) {
 
   // Sunbeams hanging in the air in front of the wall: the same windows, sampled at a few depths along each line of sight
   const beams = new THREE.Mesh(new THREE.PlaneGeometry(80, 50), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `uniform vec2 uSun; uniform vec3 uSunCol; uniform float uNight, uWindows; varying vec3 vW;
+    fragmentShader: `uniform vec2 uSun; uniform vec3 uSunCol; uniform float uNight, uWindows, uOut; varying vec3 vW;
       float soft(vec2 p, float b){ vec2 q = p - uSun * 6.0; q.x += q.y * uSun.x * 0.35; float row = floor(q.y / 17.0); vec2 c = abs(vec2(mod(q.x + row * 9.0, 25.0) - 12.5, mod(q.y, 17.0) - 8.5)) - vec2(9.6, 6.8); float ray = 0.5 + 0.5 * sin(q.x * 0.9 + sin(q.x * 0.37) * 2.6); return (1.0 - smoothstep(-b, b, c.x)) * (1.0 - smoothstep(-b, b, c.y)) * (0.15 + 0.85 * ray * ray); } // streaky, like light through haze
       void main(){ vec3 d = (vW - cameraPosition) / (cameraPosition.z - vW.z); float a = 0.0; for (int i = 0; i < 5; i++) { float z = -2.6 + float(i) * 1.0; vec3 p = cameraPosition + d * (cameraPosition.z - z); a += soft(p.xy + uSun * (z + 3.4), 0.9 + float(i) * 0.25); }
-        gl_FragColor = vec4(uSunCol * a * 0.2 * uWindows * mix(0.13, 0.15, uNight), 1.0); }` }));
+        gl_FragColor = vec4(uSunCol * a * 0.2 * uWindows * mix(0.13, 0.15, uNight) * (1.0 - uOut), 1.0); }` }));
   beams.position.z = 1.6; beams.frustumCulled = false; beams.renderOrder = 5; scene.add(beams);
 
   const instanced = (geo, material, n, parent) => { const m = new THREE.InstancedMesh(geo, material, n); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(m); return m; };
@@ -197,16 +197,16 @@ export function createWorld(canvas, knobs) {
   const keyMaterial = () => { // molded plastic: solid color, a clear glossy skin, and light that soaks in at the edges
     const m = new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.09, envMapIntensity: 1 });
     m.onBeforeCompile = s => {
-      s.uniforms.uNight = U.uNight; s.uniforms.uImpact = U.uImpact;
+      s.uniforms.uNight = U.uNight; s.uniforms.uOut = U.uOut; s.uniforms.uImpact = U.uImpact;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 glow; attribute vec2 hit; varying vec3 vGlow; varying vec2 vHit; varying float vAlong;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           float hw = length(instanceMatrix[0].xyz); transformed.x = sign(position.x) * (hw - (1.0 - abs(position.x))) / hw; // round corners stay round at any length
           vGlow = glow; vHit = hit; vAlong = transformed.x * hw;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight, uImpact; varying vec3 vGlow; varying vec2 vHit; varying float vAlong;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight, uImpact, uOut; varying vec3 vGlow; varying vec2 vHit; varying float vAlong;')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vGlow;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0), wave = exp(-pow((abs(vAlong) - vHit.y * 7.0) * 2.6, 2.0)) * exp(-vHit.y * 5.0) * uImpact;
-          totalEmissiveRadiance += vGlow * (0.05 + 0.1 * rim + uNight * (0.52 + 0.5 * rim) + vHit.x * mix(0.42, 1.5, uNight)) + mix(vGlow, vec3(1.0), 0.5) * (wave * mix(0.55, 1.1, uNight) + vHit.x * vHit.x * 0.12);`);
+          totalEmissiveRadiance += vGlow * (0.05 + 0.1 * rim + uNight * (0.52 + 0.5 * rim) * (1.0 - 0.93 * uOut) + vHit.x * mix(0.42, 1.5, uNight)) + mix(vGlow, vec3(1.0), 0.5) * (wave * mix(0.55, 1.1, uNight) + vHit.x * vHit.x * 0.12);`);
     };
     return m;
   };
@@ -290,8 +290,10 @@ export function createWorld(canvas, knobs) {
     U.uSunPow.value = lerp(0.46, 0.026, dark) + dusk * 0.2; U.uAmb.value.setRGB(0.61, 0.625, 0.67).lerp(col.setRGB(0.33, 0.24, 0.44), dusk * 0.9).lerp(col.setRGB(0.013, 0.016, 0.031), smooth(0.35, 1, dark));
     U.uInk.value = knobs.ink; U.uWindows.value = knobs.windows; U.uPattern.value = { panels: 0, score: 1, plain: 2 }[knobs.wall] ?? 0;
     hemi.intensity = lerp(1.7, 0.22, dark); sun.intensity = lerp(2.4, 0.12, dark); sun.color.copy(U.uSunCol.value); scene.environmentIntensity = lerp(0.75, 0.24, dark);
+    // Lights out goes past night: no moon, no glow from waiting keys, only the marble and whatever it touches
+    const lit = 1 - forced; U.uOut.value = forced; U.uSunPow.value *= lit; U.uAmb.value.multiplyScalar(lerp(0.12, 1, lit)); hemi.intensity *= lerp(0.1, 1, lit); sun.intensity *= lit; scene.environmentIntensity *= lerp(0.2, 1, lit);
     bloom.enabled = TIERS[tier].bloom && knobs.bloom > 0; bloom.strength = knobs.bloom * lerp(0.35, 0.8, dark);
-    U.uImpact.value = knobs.impact; set.wire.emissiveIntensity = lerp(0, 0.75, dark);
+    U.uImpact.value = knobs.impact; set.wire.emissiveIntensity = lerp(0, 0.75, dark) * (1 - 0.85 * forced);
     return m;
   }
 
@@ -335,6 +337,7 @@ export function createWorld(canvas, knobs) {
     // ---- Marble
     set.marble.position.copy(spot); U.uMPos.value.copy(spot); lamp.position.copy(spot); halo.position.set(spot.x, spot.y, spot.z - 0.55); lamp.color.copy(U.uMCol.value);
     U.uMPow.value = knobs.glow * (lerp(0.16, 1.15, dark) + flash * lerp(0.1, 0.8, dark)); lamp.intensity = knobs.glow * (lerp(3, 20, dark) + flash * 16); halo.material.uniforms.uK.value = knobs.glow * lerp(0, 0.42, dark) * (1 + flash);
+    U.uMPow.value *= 1 - 0.45 * forced; lamp.intensity *= 1 - 0.5 * forced;
     set.marble.material.emissiveIntensity = knobs.glow * (knobs.marbleStyle === 'lamp' ? 0.32 : 1) * (lerp(0.12, 2.6, dark) + flash * 0.9);
     const dx = spot.x - last[0], dy = spot.y - last[1]; last = [spot.x, spot.y];
     if (Math.hypot(dx, dy) < 3 && t > track.t0) { quat.setFromAxisAngle(Z, -(Math.abs(dx) > 1e-5 ? Math.sign(dx) : 0) * Math.hypot(dx, dy) / R * 0.8); set.marble.quaternion.premultiply(quat); }
