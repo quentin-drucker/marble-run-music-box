@@ -2,7 +2,8 @@
 import { lastBefore } from './track.js';
 
 export const VOICES = { marimba: 'Marimba', box: 'Music box', glass: 'Glass bells', chip: '8-bit' };
-let ctx, music, chime, marble, wet, noise, run = null;
+let ctx, music, chime, marble, wet, noise, muffle, echo, run = null, rate = 1;
+export const live = { muffle: false, echo: false };
 export const levels = { music: 0.8, marble: 0.5, chimeAlong: false };
 
 export function wake() {
@@ -10,15 +11,20 @@ export function wake() {
     ctx = new AudioContext({ latencyHint: 'interactive' });
     const squash = new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 4, attack: 0.004, release: 0.2 });
     squash.connect(ctx.destination);
+    muffle = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.6 }); muffle.connect(squash);
+    echo = new GainNode(ctx, { gain: 0 }); // two bouncing repeats
+    const wait = new DelayNode(ctx, { delayTime: 0.31, maxDelayTime: 1 }), back = new GainNode(ctx, { gain: 0.48 });
+    muffle.connect(echo).connect(wait).connect(back).connect(wait); wait.connect(squash);
     music = new GainNode(ctx); chime = new GainNode(ctx); marble = new GainNode(ctx);
-    for (const g of [music, chime, marble]) g.connect(squash);
+    for (const g of [music, chime, marble]) g.connect(muffle);
     const len = ctx.sampleRate * 2.2, room = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const d = room.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2; }
     wet = new GainNode(ctx, { gain: 0.22 });
     wet.connect(new ConvolverNode(ctx, { buffer: room })).connect(music);
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const n = noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
-    setInterval(pump, 120); // keeps feeding notes when the tab is hidden and frames stop
+    document.addEventListener('visibilitychange', pump);
+    setInterval(pump, 100); // keeps feeding notes when the tab is hidden and frames stop
     applyLevels();
   }
   return ctx;
@@ -28,6 +34,12 @@ export function applyLevels() {
   music.gain.setTargetAtTime(levels.music ** 2 * 1.2, ctx.currentTime, 0.03);
   chime.gain.setTargetAtTime(levels.music ** 2, ctx.currentTime, 0.03);
   marble.gain.setTargetAtTime(levels.marble ** 2, ctx.currentTime, 0.03);
+}
+
+export function applyLive() {
+  if (!ctx) return;
+  muffle.frequency.setTargetAtTime(live.muffle ? 420 : 20000, ctx.currentTime, live.muffle ? 0.08 : 0.2);
+  echo.gain.setTargetAtTime(live.echo ? 0.6 : 0, ctx.currentTime, 0.05);
 }
 
 function tone(out, type, freq, t, peak, decay, attack = 0.002) {
@@ -69,18 +81,18 @@ function rumble(out, t, end) {
 }
 export function playNote(voice, midi) { wake(); strike(music, voice, ctx.currentTime + 0.005, midi, 0.9, 0.3); }
 
-/** Starts song + marble sounds from song time `at`. */
-export function start(song, track, at, voice) {
-  stop(); wake();
+/** Starts song + marble sounds from song time `at`. `speed` slows or hurries the whole performance. */
+export function start(song, track, at, voice, speed = 1) {
+  stop(); wake(); rate = speed;
   const bus = new GainNode(ctx), ring = new GainNode(ctx), knock = new GainNode(ctx);
   bus.connect(song.buffer ? chime : music); bus.connect(wet); ring.connect(music); knock.connect(marble);
-  const zero = ctx.currentTime + 0.08 - at;
-  run = { song, track, voice, bus, ring, knock, zero, n: 0, h: 0, r: 0, view: at };
+  const begin = ctx.currentTime + 0.05, clock = t => begin + (t - at) / rate;
+  run = { song, track, voice, bus, ring, knock, clock, begin, at, n: 0, h: 0, r: 0, view: at };
   const late = (list, key) => lastBefore(list, at - 1e-4, key) + 1;
   run.n = song.notes ? late(song.notes, 't') : 0; run.h = late(track.tiles, 't'); run.r = late(track.rails, 't0');
   if (song.buffer && at < song.buffer.duration) {
-    run.src = new AudioBufferSourceNode(ctx, { buffer: song.buffer });
-    run.src.connect(ring); run.src.start(zero + Math.max(0, at), Math.max(0, at));
+    run.src = new AudioBufferSourceNode(ctx, { buffer: song.buffer, playbackRate: rate });
+    run.src.connect(ring); run.src.start(clock(Math.max(0, at)), Math.max(0, at));
   }
   pump();
 }
@@ -92,15 +104,16 @@ export function stop() {
 }
 function pump() {
   if (!run || ctx.state !== 'running') return;
-  const { song, track, zero, bus, knock } = run, until = ctx.currentTime + 1.3 - zero, now = ctx.currentTime;
-  const when = t => Math.max(now, zero + t);
-  if (song.notes) for (; run.n < song.notes.length && song.notes[run.n].t < until; run.n++) { const q = song.notes[run.n]; strike(bus, run.voice, when(q.t), q.midi, q.vel, q.dur); }
+  const { song, track, clock, bus, knock } = run, now = ctx.currentTime, ahead = document.hidden ? 1.4 : 0.35; // look further ahead when timers are throttled
+  const until = run.at + (now + ahead - run.begin) * rate;
+  const when = t => Math.max(now, clock(t));
+  if (song.notes) for (; run.n < song.notes.length && song.notes[run.n].t < until; run.n++) { const q = song.notes[run.n]; strike(bus, run.voice, when(q.t), q.midi, q.vel, q.dur / rate); }
   for (; run.h < track.tiles.length && track.tiles[run.h].t < until; run.h++) {
     const q = track.tiles[run.h];
     tick(knock, when(q.t), q.vel);
     if (song.buffer && levels.chimeAlong) strike(bus, run.voice, when(q.t), q.pitch, q.vel, 0.3);
   }
-  for (; run.r < track.rails.length && track.rails[run.r].t0 < until; run.r++) rumble(knock, when(track.rails[run.r].t0), zero + track.rails[run.r].t1);
+  for (; run.r < track.rails.length && track.rails[run.r].t0 < until; run.r++) rumble(knock, when(track.rails[run.r].t0), clock(track.rails[run.r].t1));
 }
 export const pause = () => ctx?.suspend();
 export const resume = () => ctx?.resume();
@@ -108,10 +121,12 @@ export const resume = () => ctx?.resume();
 /** Song time as it is heard right now, smoothed because the audio clock ticks in coarse steps. */
 export function songTime(dt) {
   if (!run) return null;
-  const heard = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - run.zero;
-  if (ctx.state === 'running') run.view += dt;
+  const heard = heardAt();
+  if (ctx.state === 'running') run.view += dt * rate;
   const off = heard - run.view;
-  run.view += Math.abs(off) > 0.09 ? off : off * 0.08;
+  // The audio clock ticks in coarse steps. Following it closely makes everything shiver, so small errors fade out slowly.
+  run.view += Math.abs(off) > 0.09 ? off : off * (Math.abs(off) > 0.02 ? 0.08 : 1 - Math.exp(-dt * 1.5));
   return run.view;
 }
-export const drift = () => run ? ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - run.zero - run.view : 0;
+const heardAt = () => run.at + (ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - run.begin) * rate;
+export const drift = () => run ? heardAt() - run.view : 0;

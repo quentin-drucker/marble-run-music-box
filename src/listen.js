@@ -49,14 +49,34 @@ export async function analyze(x, breathe = async () => {}) {
   return { x, peak, flux };
 }
 
-/** density 0..1: how many of the onsets become bounces. */
-export function pickHits({ x, peak, flux }, density = 0.5) {
+/**
+ * Hits for any recording. Music without clear attacks (pads, choirs, wind) gets a softer search, and if even that
+ * finds little, tiles go wherever the sound swells most. Only true silence comes back empty.
+ */
+export function pickHits(heard, density = 0.5) {
+  const length = heard.x.length / RATE, enough = Math.max(1, length / 6);
+  let hits = onsets(heard, density, 1);
+  for (const ease of [0.6, 0.3]) if (hits.length < enough) hits = onsets(heard, 1, ease);
+  if (hits.length < enough) {
+    const every = Math.round(RATE / HOP * (2.4 - 1.4 * density)), swells = [];
+    if (heard.peak < 1e-4) return [];
+    for (let a = 0; a < heard.flux.length; a += every) {
+      let top = a; for (let i = a; i < Math.min(heard.flux.length, a + every); i++) if (heard.flux[i] > heard.flux[top]) top = i;
+      if (heard.flux[top] > 0 && top * HOP / RATE - (swells.at(-1)?.t ?? -9) > 0.3) swells.push({ t: top * HOP / RATE, s: heard.flux[top] });
+    }
+    if (swells.length > hits.length) hits = name(heard, swells, Math.max(...swells.map(o => o.s)));
+  }
+  return hits;
+}
+
+function onsets(heard, density, ease) {
+  const { flux } = heard;
   const fps = RATE / HOP, wide = Math.round(fps * 0.5), n = flux.length;
   const total = new Float64Array(n + 1);
   for (let i = 0; i < n; i++) total[i + 1] = total[i] + flux[i];
   const loud = [...flux].sort((a, b) => a - b)[Math.floor(n * 0.995)] || 0;
   if (loud < 1e-4) return [];
-  const floor = loud * (0.28 - 0.24 * density), lift = 2.4 - 1.2 * density, minGap = 0.3 - 0.18 * density;
+  const floor = loud * (0.28 - 0.24 * density) * ease, lift = 1 + (1.4 - 1.2 * density) * ease, minGap = 0.3 - 0.18 * density;
   const found = [];
   for (let i = 1; i < n - 1; i++) {
     if (flux[i] < flux[i - 1] || flux[i] <= flux[i + 1] || flux[i] < floor) continue;
@@ -74,6 +94,11 @@ export function pickHits({ x, peak, flux }, density = 0.5) {
     keep.push(o); taken.add(k);
   }
   keep.sort((a, b) => a.t - b.t);
+  return name(heard, keep, loud);
+}
+
+/** Gives each onset its strongest new pitch. */
+function name({ x, peak }, keep, loud) {
   const win = hann(BIG), re = new Float32Array(BIG), im = new Float32Array(BIG);
   const spectrum = start => {
     for (let i = 0; i < BIG; i++) { re[i] = (x[start + i] || 0) / peak * win[i]; im[i] = 0; }

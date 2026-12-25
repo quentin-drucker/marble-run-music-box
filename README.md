@@ -1,6 +1,6 @@
 # Marble Run Music Box
 
-![A glowing marble, a malachite marble and two glass ones bouncing down musical tiles in four different looks](docs/looks.webp)
+![A glass marble bouncing along neon-edged tiles on a white studio wall, which darkens into night as the song builds](docs/run.webp)
 
 A 3D marble run that builds itself from any song. Every note becomes a tile, and the marble lands on each tile exactly when its note sounds.
 
@@ -11,8 +11,10 @@ A 3D marble run that builds itself from any song. Every note becomes a tile, and
 - **Play a built-in song:** Carol of the Bells, Canon in D, Für Elise, In the Hall of the Mountain King, Korobeiniki, or the original Bubble Grotto Waltz.
 - **Use your own:** drop in an audio or MIDI file, record with the microphone, or play a tune on the on-screen keys. A new run is built for it. Files stay on your device.
 - **Loop it:** with Loop on, a cup catches the marble at the end and carries it back to the top. It is off by default.
-- **Change the look:** midnight neon, rose gallery, white studio, or bubble grotto. Each built-in song has its own, and you can override it.
-- **Change the sound:** marimba, music box, glass bells or 8-bit, with separate levels for the music and the marble.
+- **Play with it live:** slow motion, lights out, underwater and echo, all while the song runs.
+- **Tune everything:** Settings has tabs for the track, light, effects, camera and sound. *Surprise me* mixes a new combination, and *Reset* brings back the defaults. Both can be undone.
+
+The studio starts in white daylight. As a song builds, the sun moves, the light drops, and the tiles and marble take over as neon.
 
 | Control | Action |
 |---|---|
@@ -24,9 +26,11 @@ A 3D marble run that builds itself from any song. Every note becomes a tile, and
 
 ## How it works
 
-1. **Notes.** Built-in songs and MIDI files already list their notes. For a recording, `src/listen.js` finds the moments where new sound begins (spectral flux) and estimates a pitch for each one. The *Bounces* slider sets how many of them become tiles.
-2. **Track.** `src/track.js` picks a launch speed for each bounce so that gravity brings the marble to the next tile exactly on time. The tile is tilted to match the bounce. It tries many directions and backs up when a path would hit something already placed. Long gaps become rails.
-3. **Playback.** The audio clock drives the marble's position directly, so picture and sound cannot drift apart.
+1. **Notes.** Built-in songs and MIDI files already list their notes. For a recording, `src/listen.js` finds the moments where new sound begins (spectral flux) and estimates a pitch for each one. If a recording has no clear beats, it looks for softer swells instead. The *Bounces in recordings* slider sets how many of them become tiles.
+2. **Track.** `src/track.js` picks a launch speed for each bounce so that gravity brings the marble to the next tile exactly on time. The tile is tilted to match the bounce. It tries many directions and backs up when a path would hit something already placed. Some quiet notes are skipped so the marble can glide along a rail, or through a loop, before the next tile; those notes light studs on the rail instead. Phrases turn back and forth so the run travels sideways.
+3. **Camera.** `src/camera.js` plans the whole camera path before the song starts, so it can glide through fast bounces instead of chasing them.
+4. **Shadows.** Each object's outline is flattened onto the wall as geometry, once for the sun and once for the marble's own light. There is no shadow texture, so there are no pixels to see.
+5. **Playback.** The audio clock drives the marble's position directly, so picture and sound cannot drift apart.
 
 Recordings of full bands work, but the tiles follow the strongest beats rather than one instrument.
 

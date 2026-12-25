@@ -78,12 +78,12 @@ const eliseTop = ['E5 D#5', eliseA, eliseEnd, eliseA, eliseTurn, eliseB, eliseA,
 const eliseLeft = ['-:2', eliseALeft, bar, eliseALeft, bar, eliseBLeft, eliseALeft, 'A2 E3 A3:4'].join(' ');
 
 export const SONGS = [
-  song({ id: 'carol', title: 'Carol of the Bells', by: 'Mykola Leontovych', look: 'midnight', voice: 'glass' }, 0.17, [voice(carolTop, 0.8), voice(carolBass, 0.6)]),
-  song({ id: 'canon', title: 'Canon in D', by: 'Johann Pachelbel', look: 'rose', voice: 'marimba' }, 0.165, [voice(canon + ' D5+F#5+A5:10', 0.8), voice(times(4, canonBass) + ' D3:10', 0.5)]),
-  song({ id: 'elise', title: 'Für Elise', by: 'Ludwig van Beethoven', look: 'rose', voice: 'box' }, 0.19, [voice(eliseTop, 0.8), voice(eliseLeft, 0.55)]),
-  song({ id: 'hall', title: 'In the Hall of the Mountain King', by: 'Edvard Grieg', look: 'studio', voice: 'marimba' }, [0.27, 0.13], [voice(hallSong, 0.7), voice(hallSong, 0.85, 12, 96), voice(times(2, hallBass), 0.5), voice('B4+D5+F#5:2 -:2 B4+D5+F#5:2 -:2 B3+B4+B5:4', 0.9, 0, 192)]),
-  song({ id: 'koro', title: 'Korobeiniki', by: 'Russian folk song', look: 'studio', voice: 'chip' }, 0.19, [voice([koroA, koroB, koroA].join(' '), 0.8), voice([koroBassA, koroBassB, koroBassA].join(' '), 0.45)]),
-  song({ id: 'grotto', title: 'Bubble Grotto Waltz', by: 'Written for this marble run', look: 'grotto', voice: 'chip' }, 0.18, [voice([waltzA, waltzB, waltzA].join(' '), 0.8), voice([waltzBassA, waltzBassB, waltzBassA].join(' '), 0.45)]),
+  song({ id: 'carol', title: 'Carol of the Bells', by: 'Mykola Leontovych', voice: 'glass' }, 0.17, [voice(carolTop, 0.8), voice(carolBass, 0.6)]),
+  song({ id: 'canon', title: 'Canon in D', by: 'Johann Pachelbel', voice: 'marimba' }, 0.165, [voice(canon + ' D5+F#5+A5:10', 0.8), voice(times(4, canonBass) + ' D3:10', 0.5)]),
+  song({ id: 'elise', title: 'Für Elise', by: 'Ludwig van Beethoven', voice: 'box' }, 0.19, [voice(eliseTop, 0.8), voice(eliseLeft, 0.55)]),
+  song({ id: 'hall', title: 'In the Hall of the Mountain King', by: 'Edvard Grieg', voice: 'marimba' }, [0.27, 0.13], [voice(hallSong, 0.7), voice(hallSong, 0.85, 12, 96), voice(times(2, hallBass), 0.5), voice('B4+D5+F#5:2 -:2 B4+D5+F#5:2 -:2 B3+B4+B5:4', 0.9, 0, 192)]),
+  song({ id: 'koro', title: 'Korobeiniki', by: 'Russian folk song', voice: 'chip' }, 0.19, [voice([koroA, koroB, koroA].join(' '), 0.8), voice([koroBassA, koroBassB, koroBassA].join(' '), 0.45)]),
+  song({ id: 'grotto', title: 'Bubble Grotto Waltz', by: 'Written for this marble run', voice: 'chip' }, 0.18, [voice([waltzA, waltzB, waltzA].join(' '), 0.8), voice([waltzBassA, waltzBassB, waltzBassA].join(' '), 0.45)]),
 ];
 
 /** Groups notes that sound together into the bounces the marble has to make. */

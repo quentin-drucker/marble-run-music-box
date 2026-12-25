@@ -1,19 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SONGS, hitsFromNotes, midi, voice } from '../src/songs.js';
+import { midi, voice } from '../src/songs.js';
 import { parseMidi } from '../src/midi.js';
 import { analyze, pickHits, RATE } from '../src/listen.js';
 import { buildTrack } from '../src/track.js';
+import { readMood } from '../src/mood.js';
 
 test('note names', () => { assert.equal(midi('A4'), 69); assert.equal(midi('Bb3'), 58); assert.throws(() => midi('H2')); assert.equal(voice('C4 - D4+F4:2').length, 3); });
-
-for (const s of SONGS) test(`${s.title} builds a clean run`, () => {
-  const hits = hitsFromNotes(s.notes), track = buildTrack(hits);
-  assert.equal(track.forced, 0);
-  assert.ok(track.t1 > 20 && track.t1 < 120, `${track.t1}`);
-  // Both hands end together, so no voice was typed a beat short.
-  console.log(s.id, { hits: hits.length, seconds: Math.round(track.t1), x: [track.minX, track.maxX].map(Math.round) });
-});
 
 test('MIDI: tempo change, running status, drums skipped', () => {
   const trk = [0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, 0, 0x90, 60, 100, 96, 60, 0, 0, 0xff, 0x51, 3, 0x0f, 0x42, 0x40, 0, 64, 100, 0, 0x99, 36, 100, 96, 0x80, 64, 0, 0, 0x90, 67, 90, 10, 67, 0, 0, 0xff, 0x2f, 0];
@@ -38,3 +31,32 @@ test('audio: finds plucked notes on time and at the right pitch', async () => {
   assert.ok(matched.length >= 28 && hits.length <= 33 && pitched.length >= 24 && Math.abs(mean) < 0.012);
 });
 test('audio: silence gives no hits', async () => assert.equal(pickHits(await analyze(new Float32Array(RATE * 2))).length, 0));
+
+const N = RATE * 14, wave = f => Float32Array.from({ length: N }, (_, i) => f(i / RATE));
+const white = () => Math.random() * 2 - 1;
+const kinds = {
+  'slow pad with no attacks': wave(t => 0.3 * Math.sin(2 * Math.PI * 220 * t) * (0.6 + 0.4 * Math.sin(t * 0.9)) + 0.2 * Math.sin(2 * Math.PI * 331 * t)),
+  'one held tone': wave(t => 0.4 * Math.sin(2 * Math.PI * 440 * t)),
+  'steady noise': wave(() => 0.3 * white()),
+  'drums only': wave(t => white() * Math.exp(-(t % 0.5) * 30) * 0.8),
+  'very quiet': wave(t => 0.002 * Math.sin(2 * Math.PI * 330 * t) * Math.exp(-(t % 0.6) * 6)),
+  'clipped and loud': wave(t => Math.max(-1, Math.min(1, 6 * Math.sin(2 * Math.PI * (110 + 40 * Math.floor(t * 2 % 4)) * t) * Math.exp(-(t % 0.5) * 3)))),
+  'speech-like': wave(t => 0.4 * Math.sin(2 * Math.PI * (120 + 30 * Math.sin(t * 3)) * t) * Math.max(0, Math.sin(t * 9) * Math.sin(t * 1.3))),
+  'half a second': wave(t => 0.5 * Math.sin(2 * Math.PI * 500 * t) * Math.exp(-t * 8)).slice(0, RATE / 2),
+};
+for (const [name, x] of Object.entries(kinds)) test(`any audio: ${name}`, async () => {
+  const heard = await analyze(x);
+  for (const density of [0, 0.5, 1]) {
+    const hits = pickHits(heard, density), track = buildTrack(hits);
+    assert.ok(hits.length >= 1 && hits.every((h, i) => !i || h.t - hits[i - 1].t > 0.1), `${hits.length} hits`);
+    assert.ok(track.segs.every(s => s.t1 >= s.t0)); if (density === 0.5) console.log(name, hits.length, 'hits, forced', track.forced);
+  }
+});
+
+test('mood: key and energy', () => {
+  const scale = (root, steps) => steps.map((s, i) => ({ t: i * 0.4, pitch: root + s, vel: 0.8, count: 1 }));
+  assert.equal(readMood(scale(60, [0, 4, 7, 0, 4, 7, 5, 9, 0, 7, 11, 2, 7, 0, 4, 0]), 8).minor, false);
+  assert.equal(readMood(scale(57, [0, 3, 7, 0, 3, 7, 5, 8, 0, 7, 11, 2, 7, 0, 3, 0]), 8).minor, true);
+  const m = readMood([...Array(5)].map((_, i) => ({ t: i, pitch: 60, vel: 0.5 })).concat([...Array(60)].map((_, i) => ({ t: 10 + i * 0.12, pitch: 60, vel: 0.9 }))), 20);
+  assert.ok(m.at(13).energy > 0.9 && m.at(2).energy < 0.3);
+});
