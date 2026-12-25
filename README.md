@@ -1,6 +1,6 @@
 # Marble Run Music Box
 
-TRAILER_LINK
+https://github.com/user-attachments/assets/56b79769-0f77-4c87-903d-ce7969e47a82
 
 [![A chrome marble bouncing along plastic keys that light up as it plays them, while the studio cuts between day, dusk and night](docs/run.webp)](https://quentin-drucker.github.io/marble-run-music-box/trailer.mp4)
 
