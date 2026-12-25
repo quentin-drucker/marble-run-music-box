@@ -13,7 +13,7 @@ A 3D marble run that builds itself from any song. Every note becomes a xylophone
 - **Play a built-in song:** Canon in D (the one it opens with), Fashion Upbeat by BleskSound, Carol of the Bells, Für Elise, In the Hall of the Mountain King, Korobeiniki, Ode to Joy, Prelude in C, Turkish March, The Entertainer, Dance of the Sugar Plum Fairy, Greensleeves, or the original Bubble Grotto Waltz.
 - **Use your own:** drop in an audio or MIDI file, record with the microphone, or play a tune on the on-screen keys. A new run is built for it. Files stay on your device.
 - **Let it play through:** the next song in the queue starts by itself. Under Songs, the Queue tab lets you reorder, remove and shuffle songs. Drop in several songs or a whole folder and they become the queue, in name order. Each next song is prepared in the background, so there is little or no wait.
-- **Paste an Audius link:** a public playlist, album or song from [Audius](https://audius.co) becomes the queue, with a run built for each song. Under Songs, paste the link and press Play link. Songs that are locked, longer than 15 minutes, or licensed against adaptations are left out.
+- **Paste an Audius link:** a public playlist, album or song from [Audius](https://audius.co) becomes the queue, with a run built for each song. Under Songs, press Browse Audius to find one, copy its link, then paste it and press Play link. Songs that are locked, longer than 15 minutes, or licensed against adaptations are left out.
 - **Loop it:** with Loop on, a cup catches the marble at the end and carries it back to the top. It is off by default.
 - **Play with it live:** slow motion, lights out, underwater and echo, all while the song runs.
 - **Tune everything:** Settings has tabs for the track, light, effects, camera and sound. *Surprise me* mixes a new combination, and *Reset* brings back the defaults. Both can be undone.
@@ -48,6 +48,6 @@ npm run dev
 npm test
 ```
 
-Built with [three.js](https://threejs.org) and the [Epilogue](https://fontsource.org/fonts/epilogue) typeface. All models, textures and sounds are made in code, except the recording *Fashion Upbeat* by BleskSound, from [Pixabay](https://pixabay.com/music/) under the Pixabay Content License. The classical and folk melodies are in the public domain. Songs opened from Audius belong to their artists. They stream under the [Audius Open Music License](https://audius.org/open-music-license.pdf) or the license each artist chose, are credited in the player, and are not stored.
+Built with [three.js](https://threejs.org) and the [Instrument Sans](https://fontsource.org/fonts/instrument-sans) typeface. All models, textures and sounds are made in code, except the recording *Fashion Upbeat* by BleskSound, from [Pixabay](https://pixabay.com/music/) under the Pixabay Content License. The classical and folk melodies are in the public domain. Songs opened from Audius belong to their artists. They stream under the [Audius Open Music License](https://audius.org/open-music-license.pdf) or the license each artist chose, are credited in the player, and are not stored.
 
 The visual style is inspired by marble music animations from [Animated By Tamzid](https://www.youtube.com/shorts/2iuU3cR3Kds), [bkblend](https://www.youtube.com/shorts/BhhN5HFHqLA) and [Marvin Blend 2](https://www.youtube.com/watch?v=4GWJX5_FXbY).

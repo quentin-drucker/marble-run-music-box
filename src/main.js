@@ -1,4 +1,4 @@
-import '@fontsource-variable/epilogue';
+import '@fontsource-variable/instrument-sans/wdth.css';
 import './style.css';
 import { SONGS, hitsFromNotes, breathe } from './songs.js';
 import { parseMidi } from './midi.js';
@@ -77,31 +77,38 @@ function loop(now) {
 }
 
 // ---------- The paper strip
+/** A chrome marble, drawn r pixels wide around x, y. */
+function ball(g, x, y, r) {
+  const c = g.createRadialGradient(x - r * 0.35, y - r * 0.4, 0, x, y, r); c.addColorStop(0, '#fff'); c.addColorStop(0.35, '#dfe5f0'); c.addColorStop(0.75, '#939eb6'); c.addColorStop(1, '#535e79');
+  g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
 const strip = $('strip'), pen = strip.getContext('2d');
 let paper = null, lastHead = '';
 const inset = 9, toX = (t, w) => inset + (t - track.t0) / (song.end - track.t0) * (w - inset * 2);
 function drawStrip() {
   if (!track) return;
   const w = strip.clientWidth, h = strip.clientHeight, q = Math.min(devicePixelRatio, 2); if (!w) return;
-  strip.width = w * q; strip.height = h * q; paper = null;
+  strip.width = w * q; strip.height = h * q; paper = null; const low = h - 7;
   const marks = track.tiles, ps = marks.map(m => m.pitch), lo = ps.reduce((a, b) => Math.min(a, b)), hi = ps.reduce((a, b) => Math.max(a, b)), r = Math.max(1.2, Math.min(2.6, w / marks.length * 0.8));
   paper = [false, true].map(lit => { // punched paper: plain ahead of the marble, glowing behind it
     const c = document.createElement('canvas'); c.width = strip.width; c.height = strip.height; const g = c.getContext('2d'); g.scale(q, q);
-    g.fillStyle = lit ? '#2b303b' : '#e4e1d8'; g.fillRect(0, 0, w, h);
-    g.fillStyle = lit ? '#454b59' : '#c9c5b9'; for (let x = 6; x < w; x += 12) for (const y of [4, h - 4]) { g.beginPath(); g.arc(x, y, 1.3, 0, 7); g.fill(); }
-    for (const m of marks) { g.fillStyle = lit ? '#' + m.color.getHexString() : '#55585f'; g.beginPath(); g.arc(toX(m.t, w), h - 10 - (m.pitch - lo) / Math.max(1, hi - lo) * (h - 20), r, 0, 7); g.fill(); }
+    g.fillStyle = lit ? '#0b0f1d' : '#e8ebf1'; g.fillRect(0, 0, w, low); g.fillStyle = '#8b96b0'; g.fillRect(0, h - 2, w, 2);
+    g.fillStyle = lit ? '#39425f' : '#b9c0d0'; for (let x = 6; x < w; x += 12) for (const y of [4, low - 4]) { g.beginPath(); g.arc(x, y, 1.3, 0, 7); g.fill(); }
+    for (const m of marks) { g.fillStyle = lit ? '#' + m.color.getHexString() : '#2c3654'; g.beginPath(); g.arc(toX(m.t, w), low - 10 - (m.pitch - lo) / Math.max(1, hi - lo) * (low - 20), r, 0, 7); g.fill(); }
     return c;
   });
+  const tally = {}; for (const m of marks) { const c = m.color.getHexString(); tally[c] = (tally[c] ?? 0) + 1; }
+  document.documentElement.style.setProperty('--song', `#${Object.entries(tally).sort((a, b) => b[1] - a[1])[0][0]}`); // the controls take on the song's main color
   strip.setAttribute('aria-valuemax', Math.round(song.end)); lastHead = '';
 }
 const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 function drawHead() {
-  if (!paper) return;
+  if (!paper || !strip.clientWidth) return; // nothing to draw on while the player is tucked away
   const w = strip.width, x = Math.round(toX(Math.max(track.t0, at), strip.clientWidth) * (w / strip.clientWidth)), label = `${mmss(at)} / ${mmss(song.end)}`;
   if (lastHead === x + label) return;
   lastHead = x + label;
-  pen.drawImage(paper[0], 0, 0); if (x > 0) pen.drawImage(paper[1], 0, 0, x, strip.height, 0, 0, x, strip.height);
-  pen.fillStyle = '#a6e4ff'; pen.fillRect(x - 1.5, 0, 3, strip.height);
+  pen.clearRect(0, 0, w, strip.height); pen.drawImage(paper[0], 0, 0); if (x > 0) pen.drawImage(paper[1], 0, 0, x, strip.height, 0, 0, x, strip.height);
+  const q = w / strip.clientWidth, r = 7 * q, y = strip.height - 2 * q - r; pen.fillStyle = '#141a2e'; pen.fillRect(x - q, 0, 2 * q, y); pen.fillStyle = '#fff'; pen.fillRect(x, 0, q, y); ball(pen, x, y, r);
   if ($('clock').textContent !== label) { $('clock').textContent = label; strip.setAttribute('aria-valuenow', Math.round(Math.max(0, at))); strip.setAttribute('aria-valuetext', label); }
 }
 const scrub = e => { const b = strip.getBoundingClientRect(); seek(track.t0 + (e.clientX - b.left - inset) / (b.width - inset * 2) * (song.end - track.t0)); };
@@ -156,26 +163,31 @@ function control(c) {
     n.oninput = () => { say(); if (!c.late) { knobs[c.key] = Number(n.value); changed(c); } }; if (c.late) n.onchange = () => { knobs[c.key] = Number(n.value); changed(c); show(); };
     l.append(n); controls.push(() => { n.value = knobs[c.key]; say(); if (c.key === 'density') l.hidden = !song?.heard; if (c.key === 'glide') l.hidden = Boolean(song?.heard); }); return l;
   }
-  const f = Object.assign(document.createElement('fieldset'), { innerHTML: `<legend>${c.name}</legend><div class="chips" role="radiogroup" aria-label="${c.name}"></div>` }), box = f.lastElementChild; f.id = c.key;
+  const f = Object.assign(document.createElement('fieldset'), { innerHTML: `<legend>${c.name}</legend><div class="chips" role="radiogroup" aria-label="${c.name}"></div>` }), box = f.lastElementChild; f.id = `pick-${c.key}`;
   for (const [v, name] of Object.entries(c.options)) { const b = Object.assign(document.createElement('button'), { textContent: name }); b.dataset.v = v; b.setAttribute('role', 'radio'); b.onclick = () => { knobs[c.key] = v; changed(c); }; box.append(b); }
   arrows(box); controls.push(() => { for (const b of box.children) { const on = b.dataset.v === knobs[c.key]; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; } }); return f;
 }
 /** Arrow keys move through a group of choices, as people expect. */
-function arrows(box) { box.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const all = [...box.querySelectorAll('[role]')], b = all[(all.indexOf(document.activeElement) + d + all.length) % all.length]; b.focus(); b.click(); }); }
+function arrows(box) { box.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const all = [...box.querySelectorAll('[role]:not([hidden])')], b = all[(all.indexOf(document.activeElement) + d + all.length) % all.length]; b.focus(); b.click(); }); }
 let tab = 'Track';
+/** The opening notes of a song as holes in its card. */
+function punched(s) {
+  const marks = s.punch ?? hitsFromNotes(s.notes).slice(0, 30).map(h => [h.t, h.pitch]), ts = marks.map(m => m[0]), ps = marks.map(m => m[1]), a = Math.min(...ts), b = Math.max(...ts), lo = Math.min(...ps), hi = Math.max(...ps);
+  return `<svg viewBox="0 0 150 16" preserveAspectRatio="xMinYMid meet" aria-hidden="true">${marks.map(([t, p]) => `<circle cx="${(2 + (t - a) / (b - a) * 146).toFixed(1)}" cy="${(14 - (p - lo) / Math.max(1, hi - lo) * 12).toFixed(1)}" r="1.700"/>`).join('')}</svg>`;
+}
 for (const [name, list] of Object.entries(TABS)) {
   const b = Object.assign(document.createElement('button'), { textContent: name, id: `tab-${name}` }); b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', `page-${name}`); b.onclick = () => openPanel(name); $('tabs').append(b);
   const p = Object.assign(document.createElement('div'), { className: 'page', id: `page-${name}` }); p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', b.id); $('pages').append(p);
-  if (list === 'songs') p.innerHTML = `<div class="songs">${SONGS.map(s => `<button data-id="${s.id}">${s.title}<span>${s.by}</span></button>`).join('')}</div>
+  if (list === 'songs') p.innerHTML = `<div class="songs">${SONGS.map(s => `<button data-id="${s.id}">${s.title}<span>${s.by}</span>${punched(s)}</button>`).join('')}</div>
     <div class="own"><label id="drop"><input id="file" type="file" multiple accept="audio/*,video/mp4,.mid,.midi,.mp3,.wav,.m4a,.ogg,.flac"><strong>Use your own songs or MIDI</strong><span>Choose files, or drop songs or a whole folder anywhere. They never leave this device.</span></label><div class="row"><button id="mic">Record the mic</button><button id="keys">Play it on keys</button></div></div>
-    <form id="link"><input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Audius link" placeholder="Paste an Audius playlist or song link"><button>Play link</button><small>Music streams from <a href="https://audius.co/trending/playlists" target="_blank" rel="noopener">Audius</a>. <a href="https://audius.co/legal/api-terms" target="_blank" rel="noopener">Terms</a>, <a href="https://audius.co/legal/privacy-policy" target="_blank" rel="noopener">privacy</a></small></form>`;
+    <form id="link"><a id="browse" href="https://audius.co/trending/playlists" target="_blank" rel="noopener">Browse Audius<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/></svg></a><input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Audius link" placeholder="Paste an Audius playlist or song link"><button>Play link</button><small>Audius <a href="https://audius.co/legal/api-terms" target="_blank" rel="noopener">terms</a> and <a href="https://audius.co/legal/privacy-policy" target="_blank" rel="noopener">privacy</a></small></form>`;
   else if (list === 'queue') {
     p.innerHTML = '<ol id="queue"></ol><div class="row"><button id="queueMix">Shuffle</button><button id="queueAll">Built-in songs</button></div>';
     p.append(control({ kind: 'checks', items: [check('autoNext', 'Play the next song automatically', showQueue), check('startOver', 'Start over after the last song', showQueue)] }));
   } else p.append(...list.map(control));
 }
 arrows($('tabs'));
-const dice = Object.assign(document.createElement('button'), { className: 'dice', textContent: 'Surprise me' }); $('tabs').append(dice);
+const dice = Object.assign(document.createElement('button'), { className: 'dice', textContent: 'Surprise me' }), bead = Object.assign(document.createElement('i'), { id: 'bead' }); $('tabs').append(dice, bead);
 dice.onclick = () => {
   const old = { ...knobs }, any = o => Object.keys(o)[Math.floor(Math.random() * Object.keys(o).length)], r = (a, b) => Math.round((a + Math.random() * (b - a)) * 20) / 20;
   Object.assign(knobs, { sweep: r(0.2, 1), glide: r(0.2, 1), twists: r(0.3, 1), layout: knobs.layout + 1, wall: any(WALLS), palette: any(PALETTES), marbleStyle: any(MARBLES), mood: ['night', 'night', 'auto', 'dusk', 'day'][Math.floor(Math.random() * 5)], impact: r(0.5, 1), bloom: r(0.3, 1), glow: r(0.4, 1), zoom: r(0.85, 1.25), keys: Math.random() < 0.7 ? 'color' : 'touch' });
@@ -190,8 +202,12 @@ document.querySelector('.songs').onclick = e => { const id = e.target.closest('b
 function openPanel(name) {
   const on = Boolean(name); if (on) { tab = name; if (!$('piano').hidden) showPiano(false); }
   $('panel').hidden = !on; const list = tab === 'Songs' || tab === 'Queue'; $('openSongs').setAttribute('aria-expanded', on && list); $('openSettings').setAttribute('aria-expanded', on && !list); if (on) $('hint').classList.add('gone');
-  for (const k in TABS) { $(`page-${k}`).hidden = k !== tab; $(`tab-${k}`).setAttribute('aria-selected', k === tab); $(`tab-${k}`).tabIndex = k === tab ? 0 : -1; }
+  for (const k in TABS) { $(`page-${k}`).hidden = k !== tab; $(`tab-${k}`).setAttribute('aria-selected', k === tab); $(`tab-${k}`).tabIndex = k === tab ? 0 : -1; $(`tab-${k}`).hidden = list !== (k === 'Songs' || k === 'Queue'); }
+  dice.hidden = list; rest();
 }
+/** The marble on the rail sits under the open tab. */
+function rest() { const b = $(`tab-${tab}`); if (b.offsetWidth) bead.style.setProperty('--x', `${b.offsetLeft + b.offsetWidth / 2}px`); }
+addEventListener('resize', rest); document.fonts?.ready.then(rest);
 let lastTab = 'Track', lastList = 'Songs';
 const onList = () => tab === 'Songs' || tab === 'Queue';
 $('openSongs').onclick = () => { if (onList()) lastList = tab; openPanel(!$('panel').hidden && onList() ? null : lastList); };
@@ -326,6 +342,7 @@ async function takeLink(text) {
     return await playAll(songs, `${songs.length} songs from \u201c${name}\u201d are now the queue.${skipped}`);
   } catch (e) { busy(''); say(e.message); }
 }
+$('browse').onclick = () => { $('url').focus(); say('On Audius, open a playlist or song, copy its link, then come back and paste it here.'); }; // the box is ready for a paste on return
 $('link').onsubmit = e => { e.preventDefault(); takeLink($('url').value); };
 const takeFile = (file, title) => playNow([mine(file, title)]);
 /** Everything that was dropped, including what is inside folders. */
@@ -341,11 +358,11 @@ addEventListener('drop', async e => { e.preventDefault(); document.body.classLis
 
 function showQueue() {
   const list = $('queue'), soon = song && upNext(); $('next').hidden = !soon; if (soon) { $('nextName').textContent = soon.title; $('next').setAttribute('aria-label', `Next song: ${soon.title}`); }
-  const button = (text, label, onclick) => { const b = Object.assign(document.createElement('button'), { textContent: text, onclick }); if (label) b.setAttribute('aria-label', label); return b; };
+  const button = (text, label, onclick) => { const b = Object.assign(document.createElement('button'), { onclick }); if (label) b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${text}"/></svg>`; else b.textContent = text; if (label) b.setAttribute('aria-label', label); return b; };
   list.replaceChildren(...queue.map((s, i) => {
     const li = document.createElement('li'), name = button(s.title, '', () => open(s)); if (s === song) li.setAttribute('aria-current', 'true'); name.title = `${s.title}, ${s.by}`;
-    const up = button('\u2191', `Move ${s.title} up`, () => { const q = [...queue]; [q[i - 1], q[i]] = [q[i], q[i - 1]]; setQueue(q); list.children[i - 1].children[1].focus(); }); up.disabled = !i;
-    li.append(name, up, button('\u00d7', `Remove ${s.title}`, () => { const old = queue; setQueue(queue.filter(q => q !== s)); (list.children[Math.min(i, queue.length - 1)]?.lastElementChild ?? $('queueAll')).focus(); say(`Removed ${s.title}.`, ['Undo', () => setQueue(old)]); })); return li;
+    const up = button('M12 20V5M5 12l7-7 7 7', `Move ${s.title} up`, () => { const q = [...queue]; [q[i - 1], q[i]] = [q[i], q[i - 1]]; setQueue(q); list.children[i - 1].children[1].focus(); }); up.disabled = !i;
+    li.append(name, up, button('M6 6l12 12M18 6L6 18', `Remove ${s.title}`, () => { const old = queue; setQueue(queue.filter(q => q !== s)); (list.children[Math.min(i, queue.length - 1)]?.lastElementChild ?? $('queueAll')).focus(); say(`Removed ${s.title}.`, ['Undo', () => setQueue(old)]); })); return li;
   }));
 }
 $('next').onclick = advance;
