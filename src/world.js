@@ -155,7 +155,7 @@ export function createWorld(canvas, knobs) {
     fragmentShader: `uniform vec2 uSun; uniform vec3 uSunCol; uniform float uNight, uWindows; varying vec3 vW;
       float soft(vec2 p, float b){ vec2 q = p - uSun * 6.0; q.x += q.y * uSun.x * 0.35; float row = floor(q.y / 17.0); vec2 c = abs(vec2(mod(q.x + row * 9.0, 25.0) - 12.5, mod(q.y, 17.0) - 8.5)) - vec2(9.6, 6.8); float ray = 0.5 + 0.5 * sin(q.x * 0.9 + sin(q.x * 0.37) * 2.6); return (1.0 - smoothstep(-b, b, c.x)) * (1.0 - smoothstep(-b, b, c.y)) * (0.15 + 0.85 * ray * ray); } // streaky, like light through haze
       void main(){ vec3 d = (vW - cameraPosition) / (cameraPosition.z - vW.z); float a = 0.0; for (int i = 0; i < 5; i++) { float z = -2.6 + float(i) * 1.0; vec3 p = cameraPosition + d * (cameraPosition.z - z); a += soft(p.xy + uSun * (z + 3.4), 0.9 + float(i) * 0.25); }
-        gl_FragColor = vec4(uSunCol * a * 0.2 * uWindows * mix(0.13, 0.42, uNight), 1.0); }` }));
+        gl_FragColor = vec4(uSunCol * a * 0.2 * uWindows * mix(0.13, 0.15, uNight), 1.0); }` }));
   beams.position.z = 1.6; beams.frustumCulled = false; beams.renderOrder = 5; scene.add(beams);
 
   const instanced = (geo, material, n, parent) => { const m = new THREE.InstancedMesh(geo, material, n); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(m); return m; };
@@ -287,7 +287,7 @@ export function createWorld(canvas, knobs) {
     const swing = knobs.sunMoves ? lerp(-1.25, 1.25, m.day) : -1.05, dusk = smooth(0.08, 0.4, dark) * (1 - smooth(0.5, 0.95, dark));
     U.uNight.value = dark; U.uSun.value.set(swing, -0.42 - 0.3 * (1 - Math.abs(swing) / 1.25));
     U.uSunCol.value.set(mood.minor ? '#f3f3ff' : '#fff1dc').lerp(col.set(mood.minor ? '#ff7d9c' : '#ff8a45'), dusk * 0.85).lerp(col.set('#6f8dff'), smooth(0.6, 1, dark));
-    U.uSunPow.value = lerp(0.46, 0.05, dark) + dusk * 0.2; U.uAmb.value.setRGB(0.61, 0.625, 0.67).lerp(col.setRGB(0.33, 0.24, 0.44), dusk * 0.9).lerp(col.setRGB(0.028, 0.036, 0.062), smooth(0.35, 1, dark));
+    U.uSunPow.value = lerp(0.46, 0.026, dark) + dusk * 0.2; U.uAmb.value.setRGB(0.61, 0.625, 0.67).lerp(col.setRGB(0.33, 0.24, 0.44), dusk * 0.9).lerp(col.setRGB(0.013, 0.016, 0.031), smooth(0.35, 1, dark));
     U.uInk.value = knobs.ink; U.uWindows.value = knobs.windows; U.uPattern.value = { panels: 0, score: 1, plain: 2 }[knobs.wall] ?? 0;
     hemi.intensity = lerp(1.7, 0.22, dark); sun.intensity = lerp(2.4, 0.12, dark); sun.color.copy(U.uSunCol.value); scene.environmentIntensity = lerp(0.75, 0.24, dark);
     bloom.enabled = TIERS[tier].bloom && knobs.bloom > 0; bloom.strength = knobs.bloom * lerp(0.35, 0.8, dark);

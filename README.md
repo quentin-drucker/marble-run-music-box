@@ -8,13 +8,13 @@ A 3D marble run that builds itself from any song. Every note becomes a xylophone
 
 ## What you can do
 
-- **Play a built-in song:** Carol of the Bells, Canon in D, Für Elise, In the Hall of the Mountain King, Korobeiniki, or the original Bubble Grotto Waltz.
+- **Play a built-in song:** Carol of the Bells, Canon in D, Für Elise, In the Hall of the Mountain King, Korobeiniki, Ode to Joy, Prelude in C, Turkish March, The Entertainer, Dance of the Sugar Plum Fairy, Greensleeves, or the original Bubble Grotto Waltz.
 - **Use your own:** drop in an audio or MIDI file, record with the microphone, or play a tune on the on-screen keys. A new run is built for it. Files stay on your device.
 - **Loop it:** with Loop on, a cup catches the marble at the end and carries it back to the top. It is off by default.
 - **Play with it live:** slow motion, lights out, underwater and echo, all while the song runs.
 - **Tune everything:** Settings has tabs for the track, light, effects, camera and sound. *Surprise me* mixes a new combination, and *Reset* brings back the defaults. Both can be undone.
 
-The keys are glossy plastic, colored by note. The studio starts in white daylight. As a song builds, the sun moves, the light drops, and the keys and marble take over as neon.
+The keys are glossy plastic, colored by note. The studio is dark by default, lit by moonlight, the keys and the marble. Under Light you can switch to day or dusk, or choose Auto, which starts in white daylight and falls into night as the song builds.
 
 | Control | Action |
 |---|---|

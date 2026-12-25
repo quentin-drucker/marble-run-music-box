@@ -1,6 +1,6 @@
 :root { --ink: #f3f2ee; --soft: #a9adb8; --deck: #1a1c22; --raise: #2a2d36; --line: #3a3e49; --accent: #a6e4ff; --on: #10202b; }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: #dcdbd7; }
+html, body { height: 100%; overflow: hidden; background: #1a1f33; }
 body { font: 500 15px/1.4 'Epilogue Variable', sans-serif; color: var(--ink); }
 [hidden] { display: none !important; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
@@ -50,7 +50,7 @@ h1 { font-size: 17px; font-weight: 800; letter-spacing: -.02em; line-height: 1.0
 #close { position: absolute; top: 10px; right: 10px; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 9px; } #close:hover { background: var(--raise); }
 .page { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 30px; align-items: start; min-height: 158px; }
 .page fieldset { border: 0; padding: 0; min-width: 0; } .page legend, .slide span { font-weight: 640; padding: 0; margin-bottom: 7px; }
-.songs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; grid-column: span 2; }
+.songs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; grid-column: span 2; }
 .songs button { text-align: left; padding: 9px 12px 6px; border-radius: 9px; background: var(--raise); line-height: 1.22; font-weight: 660; }
 .songs span { display: block; font-size: 13.500px; font-weight: 500; color: var(--soft); } .songs button:hover { background: var(--line); }
 .songs [aria-current=true] { background: var(--accent); color: var(--on); } .songs [aria-current=true] span { color: inherit; }
@@ -87,7 +87,7 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bord
   #deck { gap: 8px 10px; padding: 9px; } #play { width: 96px; font-size: 15px; gap: 6px; } #by { display: none; } #strip { height: 34px; }
   #tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; } #tools button { flex-direction: column; gap: 1px; padding: 6px 2px 2px; font-size: 13px; min-height: 46px; } #tools svg { margin: 0; }
   #panel { padding: 6px 12px 12px; } #tabs { margin: 0 0 8px; justify-content: space-between; } #tabs button { padding-inline: 5px; font-size: 14px; } #close { display: none; } #tabs .dice { display: none; }
-  .page { grid-template-columns: 1fr 1fr; gap: 8px 14px; min-height: 0; } .page fieldset, .songs, .own { grid-column: 1 / -1; } .slide span { font-size: 14px; } .checks { grid-column: 1 / -1; } .songs button { padding: 7px 9px 4px; font-size: 14px; } .songs span { font-size: 13px; }
+  .page { grid-template-columns: 1fr 1fr; gap: 8px 14px; min-height: 0; } .page fieldset, .songs, .own { grid-column: 1 / -1; } .slide span { font-size: 14px; } .checks { grid-column: 1 / -1; } .songs { grid-template-columns: 1fr 1fr; } .songs button { padding: 6px 9px 3px; font-size: 14px; } .songs span { font-size: 13px; }
   #ivory { height: 118px; }
 }
 @media (max-height: 560px) { #panel { max-height: 52vh; overflow-y: auto; } #hint { display: none; } }

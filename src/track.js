@@ -180,7 +180,7 @@ function attempt(wanted, seed, { sweep, twists }, beat = Infinity) {
       }
       return out;
     }
-    const { side: way, slope } = phrases[i], quick = dt < 0.165, style = quick ? 'zigzag' : phrases[i].style; // no time for gravity to carry a quick note onward
+    const { side: way, slope } = phrases[i], quick = dt < 0.12, style = quick ? 'zigzag' : phrases[i].style; // no time for gravity to carry a quick note onward
     if (dt < 0.8) {
       const L = Math.min(4.6, 1.95 + 2.7 * dt + 0.55 * Math.min(1, Math.max(0, (0.2 - dt) / 0.06))), wait = Math.max(0, dt - 0.5) * 6;
       for (const side of [1, -1]) for (const k of [1, 1.22, 0.84, 1.5, 1.9]) for (let a = -84; a <= 12; a += 6) {

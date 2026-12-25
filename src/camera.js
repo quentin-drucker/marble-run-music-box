@@ -23,7 +23,7 @@ export function planCamera(track, { calm = 0.7, room = [3.6, 3], from = track.t0
   let x = calmed(xs, sigma), y = calmed(ys, sigma);
   // On long fast runs the average could trail off; ease back just enough to keep the marble in frame.
   const hold = (raw, slow, room) => { const over = slow.map((v, i) => { const d = raw[i] - v; return Math.sign(d) * Math.max(0, Math.abs(d) - room); }), fix = calmed(over, sigma * 0.55); return slow.map((v, i) => v + fix[i] * 1.2); };
-  for (let k = 0; k < 3; k++) { x = hold(xs, x, room[0]); y = hold(ys, y, room[1]); }
+  for (let k = 0; k < 4; k++) { x = hold(xs, x, room[0]); y = hold(ys, y, room[1]); }
   // Pull back a little where the marble covers a lot of ground.
   const pace = new Float64Array(n); for (let i = 1; i < n; i++) pace[i] = Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]) * HZ;
   const dist = calmed(pace.map(v => Math.min(1, v / 14)), 1.3), drift = calmed(x.map((v, i) => i ? (v - x[i - 1]) * HZ : 0), 1);

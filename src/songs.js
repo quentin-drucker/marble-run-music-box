@@ -27,7 +27,7 @@ function song(meta, unit, voices) {
   const all = voices.flat().sort((a, b) => a.at - b.at), [a, b] = Array.isArray(unit) ? unit : [unit, unit];
   const total = Math.max(...all.map(n => n.at + n.len));
   const time = u => a * u + (b - a) * u * u / (2 * total);
-  const cuts = []; for (let u = meta.phrase; u < total - meta.phrase / 2; u += meta.phrase) cuts.push({ t: time(u), bar: time(u + meta.bar) - time(u) });
+  const cuts = []; for (let u = meta.phrase; u < total - meta.phrase / 2; u += meta.phrase) { const v = u - (meta.pickup ?? 0); cuts.push({ t: time(v), bar: time(v + meta.bar) - time(v) }); }
   return { ...meta, cuts, notes: all.map(n => ({ t: time(n.at), dur: time(n.at + n.len) - time(n.at), midi: n.midi, vel: n.vel })) };
 }
 
@@ -75,6 +75,46 @@ const pah = (r, c) => `${r}:2 ${c}:2 ${c}:2`;
 const waltzBassA = [pah('F2', 'A3+C4'), pah('D3', 'A3+F4'), pah('G2', 'Bb3+D4'), pah('C3', 'Bb3+E4'), pah('F2', 'A3+C4'), pah('D3', 'A3+C4'), pah('C3', 'Bb3+E4'), pah('F2', 'A3+C4')].join(' ');
 const waltzBassB = [pah('Bb2', 'D4+F4'), pah('B2', 'D4+G#4'), pah('C3', 'A3+F4'), pah('D3', 'C4+F#4'), pah('G2', 'Bb3+D4'), pah('C3', 'Bb3+E4'), pah('F2', 'A3+C4'), pah('C3', 'Bb3+E4')].join(' ');
 
+// ---- Ode to Joy (eighths, 8 to a bar)
+const odeChord = { D: 'D3 A3 F#4 A3', A: 'A2 E3 C#4 E3', E: 'B2 F#3 E3 B3' }, odeLeft = s => s.split('').map(c => odeChord[c]).join(' ');
+const odeStart = 'F#5:2 F#5:2 G5:2 A5:2 | A5:2 G5:2 F#5:2 E5:2 | D5:2 D5:2 E5:2 F#5:2', odeA = `${odeStart} | F#5:3 E5 E5:4`, odeB = `${odeStart} | E5:3 D5 D5:4`;
+const odeC = 'E5:2 E5:2 F#5:2 D5:2 | E5:2 F#5 G5 F#5:2 D5:2 | E5:2 F#5 G5 F#5:2 E5:2 | D5:2 E5:2 A4:4';
+const odeTop = [odeA, odeB, odeC, odeB].join(' '), odeBass = odeLeft('DDDADADA' + 'DDDADAAD' + 'ADADADEA' + 'DDDADAAD');
+
+// ---- Prelude in C (sixteenths, 16 to a bar): the first nineteen bars, up to the first cadence home
+const prelude = ['C4 E4 G4 C5 E5', 'C4 D4 A4 D5 F5', 'B3 D4 G4 D5 F5', 'C4 E4 G4 C5 E5', 'C4 E4 A4 E5 A5', 'C4 D4 F#4 A4 D5', 'B3 D4 G4 D5 G5', 'B3 C4 E4 G4 C5', 'A3 C4 E4 G4 C5', 'D3 A3 D4 F#4 C5',
+  'G3 B3 D4 G4 B4', 'G3 Bb3 E4 G4 C#5', 'F3 A3 D4 A4 D5', 'F3 Ab3 D4 F4 B4', 'E3 G3 C4 G4 C5', 'E3 F3 A3 C4 F4', 'D3 F3 A3 C4 F4', 'G2 D3 G3 B3 F4', 'C3 E3 G3 C4 E4']
+  .map(b => { const [a, c, d, e, f] = b.split(' '); return times(2, [a, c, d, e, f, d, e, f].join(' ')); }).join(' ') + ' C3+G3+C4+E4+C5:12';
+
+// ---- Turkish March (sixteenths, 8 to a bar, starting on the half bar)
+const turk = 'B4 A4 G#4 A4 | C5:2 -:2 D5 C5 B4 C5 | E5:2 -:2 F5 E5 D#5 E5 | B5 A5 G#5 A5 B5 A5 G#5 A5';
+const turkA = `${turk} | C6:4 A5:2 C6:2 | B5:2 A5:2 G5:2 A5:2 | B5:2 A5:2 G5:2 A5:2 | B5:2 A5:2 G5:2 F#5:2 | E5:4`;
+const turkB = 'E5:2 F5:2 | G5:2 G5:2 A5 G5 F5 E5 | D5:4 E5:2 F5:2 | G5:2 G5:2 A5 G5 F5 E5 | D5:4 C5:2 D5:2 | E5:2 E5:2 F5 E5 D5 C5 | B4:4 C5:2 D5:2 | E5:2 E5:2 F5 E5 D5 C5 | B4:4';
+const turkC = `${turk} | C6:4 A5:2 B5:2 | C6:2 B5:2 A5:2 G#5:2 | A5:2 E5:2 F5:2 D5:2 | C5:4 B4:4 | A4:4`;
+const march = (r, c) => `${r}:2 ${c}:2 ${c}:2 ${c}:2`, mAm = march('A3', 'C4+E4'), mEm = march('E3', 'B3+E4'), mC = march('C3', 'G3+C4'), mG = march('G3', 'B3+D4'), mE = march('E3', 'G#3+B3');
+const turkBassA = `-:4 ${times(4, mAm)} ${mEm} ${mEm} E3:2 B3+E4:2 B2:2 B3+D#4:2 E3:4`, turkBassB = `-:4 ${mC} ${mG} ${mC} ${mG} ${mAm} ${mE} ${mAm} E3:4`;
+const turkBassC = `-:4 ${times(3, mAm)} ${march('F3', 'A3+C4')} A3:2 C4+E4:2 E3:2 G#3+B3:2 A3:2 C4+E4:2 D3:2 A3+D4:2 E3:2 A3+C4:2 E3:2 G#3+B3:2 A2:4`;
+
+// ---- The Entertainer (sixteenths, 8 to a bar)
+const ragIntro = 'D6 E6 C6 A5:2 B5 G5:2 | D5 E5 C5 A4:2 B4 G4:2 | D4 E4 C4 A3:2 B3 A3 G#3 | G3:2 -:4 D5 D#5';
+const ragHook = 'E5 C6:2 E5 C6:2 E5', ragA = `${ragHook} C6:6 C6 D6 D#6 | E6 C6 D6 E6:2 B5 D6:2`;
+const ragEnd = 'E6 C6 D6 E6:2 C6 D6 C6 | E6 C6 D6 E6:2 C6 D6 C6 | E6 C6 D6 E6:2 B5 D6:2';
+const rag = last => `${ragA} | C6:6 D5 D#5 | ${ragHook} C6:7 A5 G5 | F#5 A5 C6 E6:2 D6 C6 A5 | D6:6 D5 D#5 | ${ragA} | C6:6 C6 D6 | ${ragEnd} | ${last}`;
+const oom = s => s.split(' ').map(c => ({ C: 'C3:2 G3+C4:2', C7: 'E3:2 Bb3+C4:2', F: 'F3:2 A3+C4:2', Fm: 'F3:2 Ab3+C4:2', G: 'G2:2 B3+F4:2', D: 'D3:2 F#3+C4:2' })[c]).join(' ');
+const ragBass = oom('C C7 F C C G C C C C7 F C D D G G C C7 F C C G C C C C7 F Fm C G C C');
+
+// ---- Dance of the Sugar Plum Fairy (sixteenths, 8 to a bar)
+const plumA = '-:2 G6 E6 G6:2 F#6:2 | D#6:2 E6:2 D6 D6 D6:2 | C#6 C#6 C#6:2 C6 C6 C6:2 | B5 E6 C6 E6 B5:4';
+const plumB = '-:2 G5 E5 G5:2 F#5:2 | C6:2 B5:2 G6 G6 G6:2 | F#6 F#6 F#6:2 E6 E6 E6:2 | D#6 F#6 E6 F#6 D#6:4';
+const tip = (r, c) => `${r}:2 ${c}:2`, plumEm = tip('E3', 'G3+B3');
+const plumBassA = [plumEm, plumEm, plumEm, plumEm, tip('A2', 'G3+C#4'), tip('A2', 'F#3+C4'), tip('G2', 'B3+E4'), plumEm].join(' '), plumBassB = [plumEm, plumEm, tip('A2', 'C4+E4'), plumEm, tip('B2', 'D#4+F#4'), tip('C3', 'E4+G4'), tip('B2', 'D#4+F#4'), tip('B2', 'D#4+F#4')].join(' ');
+
+// ---- Greensleeves (eighths, 6 to a bar, with a one-note pickup)
+const greenMid = 'D5:2 B4 G4:1.5 A4:0.5 B4', greenClose = 'C5:1.5 B4:0.5 A4 G#4:1.5 F#4:0.5 G#4', greenHalf = 'C5:2 A4 A4:1.5 G#4:0.5 A4';
+const greenA = `C5:2 D5 E5:1.5 F#5:0.5 E5 | ${greenMid} | ${greenHalf} | B4:2 G#4 E4:2 A4 | C5:2 D5 E5:1.5 F#5:0.5 E5 | ${greenMid} | ${greenClose}`;
+const greenB = `G5:3 G5:1.5 F#5:0.5 E5 | ${greenMid} | ${greenHalf} | B4:2 G#4 E4:3 | G5:3 G5:1.5 F#5:0.5 E5 | ${greenMid} | ${greenClose} | A4:6`;
+const greenLeft = s => s.split(' ').map(c => ({ A: 'A2 E3 A3 C4 A3 E3', G: 'G2 D3 G3 B3 G3 D3', E: 'E2 B2 E3 G#3 E3 B2', C: 'C3 G3 C4 E4 C4 G3', AE: 'A2 E3 A3 E2 B2 E3' })[c]).join(' ');
+
 const eliseTop = ['E5 D#5', eliseA, eliseEnd, eliseA, eliseTurn, eliseB, eliseA, 'A4:6'].join(' ');
 const eliseLeft = ['-:2', eliseALeft, bar, eliseALeft, bar, eliseBLeft, eliseALeft, 'A2 E3 A3:4'].join(' ');
 
@@ -84,7 +124,13 @@ export const SONGS = [
   song({ id: 'elise', bar: 6, phrase: 24, title: 'Für Elise', by: 'Ludwig van Beethoven', voice: 'box' }, 0.19, [voice(eliseTop, 0.8), voice(eliseLeft, 0.55)]),
   song({ id: 'hall', bar: 8, phrase: 32, title: 'In the Hall of the Mountain King', by: 'Edvard Grieg', voice: 'marimba' }, [0.27, 0.13], [voice(hallSong, 0.7), voice(hallSong, 0.85, 12, 96), voice(times(2, hallBass), 0.5), voice('B4+D5+F#5:2 -:2 B4+D5+F#5:2 -:2 B3+B4+B5:4', 0.9, 0, 192)]),
   song({ id: 'koro', bar: 8, phrase: 32, title: 'Korobeiniki', by: 'Russian folk song', voice: 'chip' }, 0.19, [voice([koroA, koroB, koroA].join(' '), 0.8), voice([koroBassA, koroBassB, koroBassA].join(' '), 0.45)]),
-  song({ id: 'grotto', bar: 6, phrase: 24, title: 'Bubble Grotto Waltz', by: 'Written for this marble run', voice: 'chip' }, 0.18, [voice([waltzA, waltzB, waltzA].join(' '), 0.8), voice([waltzBassA, waltzBassB, waltzBassA].join(' '), 0.45)]),
+  song({ id: 'ode', bar: 8, phrase: 32, title: 'Ode to Joy', by: 'Ludwig van Beethoven', voice: 'marimba' }, 0.2, [voice(`${odeTop} ${odeC} ${odeB} D5+F#5+A5:8`, 0.8), voice(`${odeC} ${odeB}`, 0.6, 12, 128), voice(`${odeBass} ${odeLeft('ADADADEADDDADAAD')} D3+A3:8`, 0.5)]),
+  song({ id: 'prelude', bar: 16, phrase: 64, title: 'Prelude in C', by: 'J. S. Bach', voice: 'box' }, 0.145, [voice(prelude, 0.75)]),
+  song({ id: 'turkish', bar: 8, phrase: 64, title: 'Turkish March', by: 'W. A. Mozart', voice: 'box' }, 0.125, [voice([turkA, turkA, turkB, turkC].join(' '), 0.8), voice([turkBassA, turkBassA, turkBassB, turkBassC].join(' '), 0.45)]),
+  song({ id: 'rag', bar: 8, phrase: 32, pickup: 2, title: 'The Entertainer', by: 'Scott Joplin', voice: 'marimba' }, 0.135, [voice([ragIntro, rag('C6:6 D5 D#5'), rag('C6:8')].join(' '), 0.8), voice(`-:32 ${ragBass} ${ragBass}`, 0.45)]),
+  song({ id: 'plum', bar: 8, phrase: 32, title: 'Dance of the Sugar Plum Fairy', by: 'P. I. Tchaikovsky', voice: 'glass' }, 0.17, [voice(['-:32', plumA, plumB, plumA, plumB, 'E6+B5:8'].join(' '), 0.8), voice([times(8, plumEm), plumBassA, plumBassB, plumBassA, plumBassB, 'E3+G3+B3:8'].join(' '), 0.5)]),
+  song({ id: 'green', bar: 6, phrase: 24, title: 'Greensleeves', by: 'English folk song', voice: 'glass' }, 0.26, [voice(`A4 ${greenA} A4:3 A4:2 A4 ${greenA} A4:6 ${greenB}`, 0.8), voice(`- ${times(2, greenLeft('A G A E A G AE A'))} ${greenLeft('C G A E C G AE A')}`, 0.45)]),
+  song({ id: 'grotto', bar: 6, phrase: 24, title: 'Bubble Grotto Waltz', by: 'Original tune', voice: 'chip' }, 0.18, [voice([waltzA, waltzB, waltzA].join(' '), 0.8), voice([waltzBassA, waltzBassB, waltzBassA].join(' '), 0.45)]),
 ];
 
 /** Groups notes that sound together into the bounces the marble has to make. */
