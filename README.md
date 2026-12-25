@@ -10,7 +10,7 @@ A 3D marble run that builds itself from any song. Every note becomes a xylophone
 
 ## What you can do
 
-- **Play an album:** 50 built-in songs in nine albums: First Spins, Family Holiday, Campus Party, Concert Hall, Late Night Lo-Fi, Corner Jazz Club, Arcade Cabinet, Folk Road Trip and Little Listeners. Play a whole album, add it to the queue, or pick one song. It opens with Canon in D.
+- **Play an album:** 50 built-in songs in nine albums: First Spins, Family Holiday, Dance Floor, Concert Hall, Late Night Lo-Fi, Corner Jazz Club, Arcade Cabinet, Folk Road Trip and Little Listeners. Play a whole album, add it to the queue, or pick one song. It opens with Canon in D.
 - **Use your own:** drop in an audio or MIDI file, record with the microphone, or play a tune on the on-screen keys. A new run is built for it. Files stay on your device.
 - **Let it play through:** the next song in the queue starts by itself. Under Songs, the Queue tab lets you reorder, remove and shuffle songs. Drop in several songs or a whole folder and they become the queue, in name order. Each next song is prepared in the background, so there is little or no wait.
 - **Paste an Audius link:** a public playlist, album or song from [Audius](https://audius.co) becomes the queue, with a run built for each song. Under Songs, open Your music and press Browse Audius to find one, copy its link, then paste it and press Play link. Songs that are locked, longer than 15 minutes, or licensed against adaptations are left out.
