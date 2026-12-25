@@ -7,6 +7,7 @@ import { buildTrack } from './track.js';
 import { createWorld, LIFT, PALETTES, MARBLES, WALLS } from './world.js';
 import * as sound from './sound.js';
 import { after, shuffled, musicIn } from './queue.js';
+import { audiusLink, openAudius } from './audius.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = {
@@ -166,7 +167,8 @@ for (const [name, list] of Object.entries(TABS)) {
   const b = Object.assign(document.createElement('button'), { textContent: name, id: `tab-${name}` }); b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', `page-${name}`); b.onclick = () => openPanel(name); $('tabs').append(b);
   const p = Object.assign(document.createElement('div'), { className: 'page', id: `page-${name}` }); p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', b.id); $('pages').append(p);
   if (list === 'songs') p.innerHTML = `<div class="songs">${SONGS.map(s => `<button data-id="${s.id}">${s.title}<span>${s.by}</span></button>`).join('')}</div>
-    <div class="own"><label id="drop"><input id="file" type="file" multiple accept="audio/*,video/mp4,.mid,.midi,.mp3,.wav,.m4a,.ogg,.flac"><strong>Use your own songs or MIDI</strong><span>Choose files, or drop songs or a whole folder anywhere. They never leave this device.</span></label><div class="row"><button id="mic">Record the mic</button><button id="keys">Play it on keys</button></div></div>`;
+    <div class="own"><label id="drop"><input id="file" type="file" multiple accept="audio/*,video/mp4,.mid,.midi,.mp3,.wav,.m4a,.ogg,.flac"><strong>Use your own songs or MIDI</strong><span>Choose files, or drop songs or a whole folder anywhere. They never leave this device.</span></label><div class="row"><button id="mic">Record the mic</button><button id="keys">Play it on keys</button></div></div>
+    <form id="link"><input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Audius link" placeholder="Paste an Audius playlist or song link"><button>Play link</button><small>Music streams from <a href="https://audius.co/trending/playlists" target="_blank" rel="noopener">Audius</a>. <a href="https://audius.co/legal/api-terms" target="_blank" rel="noopener">Terms</a>, <a href="https://audius.co/legal/privacy-policy" target="_blank" rel="noopener">privacy</a></small></form>`;
   else if (list === 'queue') {
     p.innerHTML = '<ol id="queue"></ol><div class="row"><button id="queueMix">Shuffle</button><button id="queueAll">Built-in songs</button></div>';
     p.append(control({ kind: 'checks', items: [check('autoNext', 'Play the next song automatically', showQueue), check('startOver', 'Start over after the last song', showQueue)] }));
@@ -182,7 +184,7 @@ dice.onclick = () => {
 function show() { for (const c of controls) c(); $('loop').setAttribute('aria-pressed', knobs.loop); }
 /** Applies every setting at once, after a reset, undo or shuffle. */
 function refresh() { save(); levels(); world.setQuality(); remake(); show(); }
-function showSong() { $('title').textContent = song.title; $('by').textContent = song.by; for (const b of document.querySelectorAll('.songs button')) b.setAttribute('aria-current', b.dataset.id === song.id); show(); showQueue(); }
+function showSong() { $('title').textContent = song.title; $('by').replaceChildren(song.page ? Object.assign(document.createElement('a'), { textContent: `${song.by} on Audius`, href: song.page, target: '_blank', rel: 'noopener' }) : song.by); for (const b of document.querySelectorAll('.songs button')) b.setAttribute('aria-current', b.dataset.id === song.id); show(); showQueue(); }
 document.querySelector('.songs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (!id) return; const s = SONGS.find(q => q.id === id); if (queue.includes(s)) open(s); else playNow([s]); openPanel('Songs'); };
 
 function openPanel(name) {
@@ -254,7 +256,7 @@ function prepare(s) {
   return s.coming ??= (async () => {
     let data;
     if (s.raw) data = await s.raw.arrayBuffer();
-    else { const got = await fetch(s.file).catch(() => null); if (!got?.ok) throw new Error('That song could not be downloaded. Check your connection and try again.'); data = await got.arrayBuffer(); }
+    else { const got = await fetch(s.file, s.page ? { cache: 'no-store', signal: AbortSignal.timeout(90000) } : {}).catch(() => null); if (!got?.ok) throw new Error('That song could not be downloaded. Check your connection and try again.'); data = await got.arrayBuffer().catch(() => { throw new Error('The connection was lost while that song was loading. Try again.'); }); }
     if (/\.midi?$/i.test(s.raw?.name || '') || new TextDecoder().decode(data.slice(0, 4)) === 'MThd') s.notes = parseMidi(data);
     else Object.assign(s, await listen(data, text => { if (waiting === s) busy(text); }));
   })().finally(() => { s.coming = null; });
@@ -276,14 +278,14 @@ async function open(s, play = true) {
     waiting = s; busy(s.raw ? 'Reading the file' : 'Fetching the song');
     try { await prepare(s); } catch (e) {
       if (mine !== asked) return true;
-      say(s.raw ? `${s.title}: ${e.message}` : e.message); if (s.raw) setQueue(queue.filter(q => q !== s)); return false;
+      say(s.raw || s.page ? `${s.title}: ${e.message}` : e.message); if (s.raw) setQueue(queue.filter(q => q !== s)); return false;
     } finally { if (mine === asked) { waiting = null; busy(''); } }
     if (mine !== asked) return true;
   }
   if (s.heard && s.density !== knobs.density) { const hits = pickHits(s.heard, knobs.density); if (hits.length) Object.assign(s, { hits, density: knobs.density }); }
   if (SONGS.includes(s)) { knobs.song = s.id; save(); }
   load(s, { play });
-  const soon = upNext(); for (const q of queue) if (q.raw && q !== s && q !== soon) for (const k of ['buffer', 'heard', 'hits']) delete q[k]; // decoded sound is large, so a long playlist keeps only what it needs
+  const soon = upNext(); for (const q of queue) if ((q.raw || q.page) && q !== s && q !== soon) for (const k of ['buffer', 'heard', 'hits']) delete q[k]; // decoded sound is large, so a long playlist keeps only what it needs
   return true;
 }
 /** On to the next song that can be played. */
@@ -304,10 +306,27 @@ function takeFiles(files) {
   const songs = (files.length > 1 ? musicIn(files) : files).map(f => mine(f));
   if (!songs.length) return say('There is no music in there. Try MP3, WAV, M4A, OGG, FLAC or MIDI files.');
   if (songs.length === 1) return playNow(songs);
+  return playAll(songs, `Your ${songs.length} songs are now the queue.`);
+}
+/** Makes these songs the queue and starts it. */
+function playAll(songs, text) {
   const old = queue; setQueue(songs); place = 0; showQueue(); openPanel(null);
-  say(`Your ${songs.length} songs are now the queue.`, ['Keep the others too', () => setQueue([...queue, ...old.filter(s => !queue.includes(s))])]);
+  say(text, ['Keep the others too', () => setQueue([...queue, ...old.filter(s => !queue.includes(s))])]);
   return open(songs[0]).then(ok => ok || advance());
 }
+async function takeLink(text) {
+  const link = audiusLink(text); if (!link) return say('Paste the link of an Audius playlist, album or song. It starts with audius.co.');
+  busy('Opening the link');
+  try {
+    const { name, songs, left } = await openAudius(link), skipped = left ? ` ${left} could not be used: locked, over 15 minutes, or not open to adapting.` : '';
+    if (!songs.length) throw new Error(`Nothing in \u201c${name}\u201d can be played here. Its songs are locked, over 15 minutes, or not open to adapting.`);
+    for (const s of songs) s.voice = song.voice;
+    $('url').value = '';
+    if (songs.length === 1) { if (left) say(`Playing the one song that can be used from \u201c${name}\u201d.`); return await playNow(songs); }
+    return await playAll(songs, `${songs.length} songs from \u201c${name}\u201d are now the queue.${skipped}`);
+  } catch (e) { busy(''); say(e.message); }
+}
+$('link').onsubmit = e => { e.preventDefault(); takeLink($('url').value); };
 const takeFile = (file, title) => playNow([mine(file, title)]);
 /** Everything that was dropped, including what is inside folders. */
 async function dropped(transfer) {
@@ -386,4 +405,4 @@ levels(); show();
 load(SONGS[0]); { const s = SONGS.find(q => q.id === knobs.song); if (s && s !== SONGS[0]) open(s, false); }
 requestAnimationFrame(loop);
 // For automated checks only
-window.__run = { seek, go, knobs, takeFile, takeFiles, queue: () => queue.map(s => s.title), advance, world, sound, state: () => ({ mode, at, end: song.end, t0: track.t0, tiles: track.tiles.length, title: song.title }), track: () => track };
+window.__run = { seek, go, knobs, takeFile, takeFiles, takeLink, queue: () => queue.map(s => s.title), advance, world, sound, state: () => ({ mode, at, end: song.end, t0: track.t0, tiles: track.tiles.length, title: song.title }), track: () => track };

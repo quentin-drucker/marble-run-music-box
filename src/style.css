@@ -114,3 +114,11 @@ body.over #lens { z-index: 8; } body.over #lens::after { opacity: 1; }
 #queue [aria-current] { background: var(--accent); } #queue [aria-current] button, #queue [aria-current] button::before { color: var(--on) !important; } #queue [aria-current] button:hover:not(:disabled) { background: #fff6; }
 #page-Queue .row { margin: 0; } #page-Queue .checks { grid-template-columns: 1fr; }
 @media (max-width: 640px) { #page-Queue:not([hidden]) { grid-template-rows: none; grid-template-columns: 1fr; gap: 8px; } #queue { grid-row: auto; grid-template-columns: 1fr; max-height: 38vh; } #queue button { min-height: 40px; min-width: 42px; } #nextName { display: none; } #next { min-height: 28px; font-size: 13px; } #tabs button { padding-inline: 2px; font-size: 13px; } }
+/* Audius links */
+#link { order: 2; grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+#url { flex: 1; min-width: 0; min-height: 44px; padding: 3px 14px 0; border: 2px solid var(--line); border-radius: 9px; background: var(--raise); } #url::placeholder { color: var(--soft); opacity: 1; } #url:focus { border-color: var(--accent); outline: none; }
+#link button { min-height: 44px; padding: 3px 18px 0; border-radius: 9px; background: var(--accent); color: var(--on); font-weight: 700; } #link button:hover { background: #fff; }
+#link small { margin-left: 8px; font-size: 13.5px; color: var(--soft); } #link a, #by a { color: inherit; text-underline-offset: 3px; } #link a:hover, #by a:hover { color: var(--ink); }
+@media (max-width: 640px) { #link { flex-wrap: wrap; } #link small { flex-basis: 100%; margin: 0; } #page-Songs #drop { order: 0; grid-column: auto; padding: 5px 6px 2px; display: grid; place-items: center; line-height: 1.2; } #page-Songs #drop > * { margin: 0; }
+  #reel p:has(#by a) { flex-wrap: wrap; row-gap: 0; } #reel #title { flex: 1 1 0; } #by:has(a) { display: block; order: 1; flex: 0 1 100%; } }
+#next, #clock { flex: none; white-space: nowrap; }
