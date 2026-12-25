@@ -16,14 +16,15 @@ const DEFAULTS = {
   mood: 'night', sunMoves: true, ink: 0.85, windows: 0.9, glow: 0.7, wall: 'panels',
   impact: 0.7, spill: true, sparks: true, trail: true, dust: true, beams: true, autoHide: true, bloom: 0.5, palette: 'song', keys: 'touch', marbleStyle: 'chrome',
   calm: 0.7, zoom: 1, lean: 0.5, quality: 'auto',
-  voice: 'auto', speed: 1, music: 0.8, marble: 0.4, chime: 0.75, keySound: true,
+  voice: 'auto', speed: 1, music: 0.8, marble: 0.4, chime: 0.4, keySound: true,
 };
-const KEY = 'marble-run-music-box-6';
+const KEY = 'marble-run-music-box-7';
 const knobs = { ...DEFAULTS };
 try {
   // Settings from earlier visits come along, except where a default has changed since
   const read = v => JSON.parse(localStorage.getItem(v)), keep = (v, ...changed) => { const k = read(v); if (k) for (const c of changed) delete k[c]; return k; };
-  const past = keep('marble-run-music-box-5', 'marbleStyle') ?? keep('marble-run-music-box-4', 'marbleStyle', 'song', 'palette', 'keys') ?? keep('marble-run-music-box-3', 'marbleStyle', 'song', 'palette', 'keys', 'mood') ?? {};
+  const last = read('marble-run-music-box-6'); if (last?.chime === 0.75) delete last.chime; // the old default; a level someone picked stays
+  const past = last ?? keep('marble-run-music-box-5', 'marbleStyle', 'chime') ?? keep('marble-run-music-box-4', 'marbleStyle', 'song', 'palette', 'keys', 'chime') ?? keep('marble-run-music-box-3', 'marbleStyle', 'song', 'palette', 'keys', 'mood', 'chime') ?? {};
   const old = read(KEY) ?? past; for (const k in DEFAULTS) if (typeof old[k] === typeof DEFAULTS[k]) knobs[k] = old[k]; } catch { /* private mode or damaged data: defaults are fine */ }
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) Object.assign(knobs, { calm: 1, lean: 0, sparks: false });
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(knobs)); } catch { /* storage blocked */ } };
