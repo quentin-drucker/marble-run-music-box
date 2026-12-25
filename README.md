@@ -1,14 +1,16 @@
 # Marble Run Music Box
 
-![A glass marble bouncing along colorful plastic xylophone keys on a white studio wall, which darkens into night as the song builds](docs/run.webp)
+TRAILER_LINK
+
+[![A chrome marble bouncing along plastic keys that light up as it plays them, while the studio cuts between day, dusk and night](docs/run.webp)](https://quentin-drucker.github.io/marble-run-music-box/trailer.mp4)
 
 A 3D marble run that builds itself from any song. Every note becomes a xylophone key, and the marble lands on each key exactly when its note sounds.
 
-**[Play it](https://quentin-drucker.github.io/marble-run-music-box/)**
+**[Play it](https://quentin-drucker.github.io/marble-run-music-box/)** · [Watch the trailer in full quality](https://quentin-drucker.github.io/marble-run-music-box/trailer.mp4)
 
 ## What you can do
 
-- **Play a built-in song:** Carol of the Bells, Canon in D, Für Elise, In the Hall of the Mountain King, Korobeiniki, Ode to Joy, Prelude in C, Turkish March, The Entertainer, Dance of the Sugar Plum Fairy, Greensleeves, or the original Bubble Grotto Waltz.
+- **Play a built-in song:** Canon in D (the one it opens with), Fashion Upbeat by BleskSound, Carol of the Bells, Für Elise, In the Hall of the Mountain King, Korobeiniki, Ode to Joy, Prelude in C, Turkish March, The Entertainer, Dance of the Sugar Plum Fairy, Greensleeves, or the original Bubble Grotto Waltz.
 - **Use your own:** drop in an audio or MIDI file, record with the microphone, or play a tune on the on-screen keys. A new run is built for it. Files stay on your device.
 - **Loop it:** with Loop on, a cup catches the marble at the end and carries it back to the top. It is off by default.
 - **Play with it live:** slow motion, lights out, underwater and echo, all while the song runs.
