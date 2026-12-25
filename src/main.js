@@ -2,14 +2,15 @@ import '@fontsource-variable/epilogue';
 import './style.css';
 import { SONGS, hitsFromNotes, breathe } from './songs.js';
 import { parseMidi } from './midi.js';
-import { analyze, pickHits, RATE } from './listen.js';
+import { pickHits, RATE } from './listen.js';
 import { buildTrack } from './track.js';
 import { createWorld, LIFT, PALETTES, MARBLES, WALLS } from './world.js';
 import * as sound from './sound.js';
+import { after, shuffled, musicIn } from './queue.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = {
-  song: 'canon', loop: false,
+  song: 'canon', loop: false, autoNext: true, startOver: false, queue: '',
   sweep: 0.55, glide: 0.55, twists: 0.55, density: 0.5, layout: 1,
   mood: 'night', sunMoves: true, ink: 0.85, windows: 0.9, glow: 0.7, wall: 'panels',
   impact: 0.7, spill: true, sparks: true, trail: true, dust: true, beams: true, autoHide: true, bloom: 0.5, palette: 'song', keys: 'touch', marbleStyle: 'chrome',
@@ -34,7 +35,7 @@ const speed = () => knobs.speed * (live.slow ? 0.4 : 1);
 const begin = () => sound.start(song, track, at, voice(), speed());
 
 // ---------- Player
-function load(next, { play = false } = {}) { sound.stop(); song = next; make(); at = track.t0; setMode('ready'); if (play) go(); }
+function load(next, { play = false } = {}) { sound.stop(); song = next; ahead = null; if (queue.includes(song)) place = queue.indexOf(song); make(); at = track.t0; setMode('ready'); if (play) go(); }
 /** Builds the run for the current song and track settings. */
 function make() {
   if (song.notes) { song.score = breathe(song.notes, song.cuts, knobs.glide); song.hits = hitsFromNotes(song.score); }
@@ -56,14 +57,20 @@ function seek(t) { at = Math.max(track.t0, Math.min(song.end - 0.05, t)); resoun
 /** Restarts the scheduler in place after the position, speed or voice changes. */
 function resound() { if (mode === 'playing') begin(); else { sound.stop(); if (mode === 'paused') setMode('ready'); } }
 
+/** Moves song time on, and at the end loops, goes on to the next song, or stops. */
+function tick(dt) {
+  at = sound.songTime(dt) ?? at;
+  const auto = knobs.autoNext && !knobs.loop;
+  if (auto && song.end - at < 30) { const next = upNext(); if (next && next !== ahead) { ahead = next; prepare(next).catch(() => {}); } } // ready before it is needed; a failure is reported when its turn comes
+  if (at < song.end) return;
+  if (knobs.loop) { at = track.t0 - LIFT; begin(); return; }
+  sound.stop(); at = song.end; setMode('done'); if (auto) advance();
+}
+setInterval(() => { if (document.hidden && mode === 'playing') tick(0); }, 500); // frames stop in a hidden tab, but the queue should not
 let before = performance.now();
 function loop(now) {
   const dt = Math.min(0.1, (now - before) / 1000); before = now;
-  if (mode === 'playing') {
-    at = sound.songTime(dt) ?? at;
-    if (at >= song.end) { if (knobs.loop) { at = track.t0 - LIFT; begin(); } else { sound.stop(); at = song.end; setMode('done'); } }
-    world.pace(dt);
-  }
+  if (mode === 'playing') { tick(dt); world.pace(dt); }
   world.frame(at, dt, now / 1000, { lightsOut: live.night });
   drawHead(); requestAnimationFrame(loop);
 }
@@ -112,7 +119,7 @@ const chips = (key, name, options, then) => ({ kind: 'chips', key, name, options
 const levels = () => { sound.levels.music = knobs.music; sound.levels.marble = knobs.marble; sound.levels.keys = knobs.chime; sound.applyLevels(); };
 const recolor = () => { world.paint(); drawStrip(); };
 const TABS = {
-  Songs: 'songs',
+  Songs: 'songs', Queue: 'queue',
   Track: [
     range('sweep', 'Sideways travel', remake, { late: true }), range('glide', 'Silent rail rides', remake, { late: true }), range('twists', 'Loop-the-loops', remake, { late: true }),
     range('density', 'Bounces in recordings', () => { if (!song.heard) return; const hits = pickHits(song.heard, knobs.density); if (hits.length) { song.hits = hits; remake(); } }, { late: true }),
@@ -159,8 +166,11 @@ for (const [name, list] of Object.entries(TABS)) {
   const b = Object.assign(document.createElement('button'), { textContent: name, id: `tab-${name}` }); b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', `page-${name}`); b.onclick = () => openPanel(name); $('tabs').append(b);
   const p = Object.assign(document.createElement('div'), { className: 'page', id: `page-${name}` }); p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', b.id); $('pages').append(p);
   if (list === 'songs') p.innerHTML = `<div class="songs">${SONGS.map(s => `<button data-id="${s.id}">${s.title}<span>${s.by}</span></button>`).join('')}</div>
-    <div class="own"><label id="drop"><input id="file" type="file" accept="audio/*,video/mp4,.mid,.midi,.mp3,.wav,.m4a,.ogg,.flac"><strong>Use your own song or MIDI</strong><span>Choose a file or drop it anywhere. It never leaves this device.</span></label><div class="row"><button id="mic">Record the mic</button><button id="keys">Play it on keys</button></div></div>`;
-  else p.append(...list.map(control));
+    <div class="own"><label id="drop"><input id="file" type="file" multiple accept="audio/*,video/mp4,.mid,.midi,.mp3,.wav,.m4a,.ogg,.flac"><strong>Use your own songs or MIDI</strong><span>Choose files, or drop songs or a whole folder anywhere. They never leave this device.</span></label><div class="row"><button id="mic">Record the mic</button><button id="keys">Play it on keys</button></div></div>`;
+  else if (list === 'queue') {
+    p.innerHTML = '<ol id="queue"></ol><div class="row"><button id="queueMix">Shuffle</button><button id="queueAll">Built-in songs</button></div>';
+    p.append(control({ kind: 'checks', items: [check('autoNext', 'Play the next song automatically', showQueue), check('startOver', 'Start over after the last song', showQueue)] }));
+  } else p.append(...list.map(control));
 }
 arrows($('tabs'));
 const dice = Object.assign(document.createElement('button'), { className: 'dice', textContent: 'Surprise me' }); $('tabs').append(dice);
@@ -172,18 +182,19 @@ dice.onclick = () => {
 function show() { for (const c of controls) c(); $('loop').setAttribute('aria-pressed', knobs.loop); }
 /** Applies every setting at once, after a reset, undo or shuffle. */
 function refresh() { save(); levels(); world.setQuality(); remake(); show(); }
-function showSong() { $('title').textContent = song.title; $('by').textContent = song.by; for (const b of document.querySelectorAll('.songs button')) b.setAttribute('aria-current', b.dataset.id === song.id); show(); }
-document.querySelector('.songs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (id) choose(id, true); };
+function showSong() { $('title').textContent = song.title; $('by').textContent = song.by; for (const b of document.querySelectorAll('.songs button')) b.setAttribute('aria-current', b.dataset.id === song.id); show(); showQueue(); }
+document.querySelector('.songs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (!id) return; const s = SONGS.find(q => q.id === id); if (queue.includes(s)) open(s); else playNow([s]); openPanel('Songs'); };
 
 function openPanel(name) {
   const on = Boolean(name); if (on) { tab = name; if (!$('piano').hidden) showPiano(false); }
-  $('panel').hidden = !on; $('openSongs').setAttribute('aria-expanded', on && tab === 'Songs'); $('openSettings').setAttribute('aria-expanded', on && tab !== 'Songs'); if (on) $('hint').classList.add('gone');
+  $('panel').hidden = !on; const list = tab === 'Songs' || tab === 'Queue'; $('openSongs').setAttribute('aria-expanded', on && list); $('openSettings').setAttribute('aria-expanded', on && !list); if (on) $('hint').classList.add('gone');
   for (const k in TABS) { $(`page-${k}`).hidden = k !== tab; $(`tab-${k}`).setAttribute('aria-selected', k === tab); $(`tab-${k}`).tabIndex = k === tab ? 0 : -1; }
 }
-let lastTab = 'Track';
-$('openSongs').onclick = () => openPanel(!$('panel').hidden && tab === 'Songs' ? null : 'Songs');
-$('openSettings').onclick = () => { if (tab !== 'Songs') lastTab = tab; openPanel(!$('panel').hidden && tab !== 'Songs' ? null : lastTab); };
-$('close').onclick = () => { const b = tab === 'Songs' ? 'openSongs' : 'openSettings'; openPanel(null); $(b).focus(); };
+let lastTab = 'Track', lastList = 'Songs';
+const onList = () => tab === 'Songs' || tab === 'Queue';
+$('openSongs').onclick = () => { if (onList()) lastList = tab; openPanel(!$('panel').hidden && onList() ? null : lastList); };
+$('openSettings').onclick = () => { if (!onList()) lastTab = tab; openPanel(!$('panel').hidden && !onList() ? null : lastTab); };
+$('close').onclick = () => { const b = onList() ? 'openSongs' : 'openSettings'; openPanel(null); $(b).focus(); };
 // Keep the marble centered in whatever space the dock leaves free
 const insetFor = () => { world.aim.inset = document.body.classList.contains('watching') ? 0 : Math.min(innerHeight * 0.6, Math.max(0, $('dock').offsetHeight - 60)); };
 new ResizeObserver(insetFor).observe($('dock'));
@@ -203,9 +214,9 @@ const flip = (id, fn) => { $(id).onclick = () => { const on = $(id).getAttribute
 flip('slow', on => { live.slow = on; resound(); }); flip('night', on => { live.night = on; });
 flip('muffle', on => { sound.live.muffle = on; sound.applyLive(); }); flip('echo', on => { sound.live.echo = on; sound.applyLive(); });
 $('reset').onclick = () => {
-  const old = { knobs: { ...knobs }, song }; for (const id of ['slow', 'night', 'muffle', 'echo']) if ($(id).getAttribute('aria-pressed') === 'true') $(id).click();
-  Object.assign(knobs, DEFAULTS); Object.assign(world.aim, { yaw: 0, pitch: 0, zoom: 1 }); refresh(); load(SONGS[0]);
-  say('Everything is back to how it started.', ['Undo', () => { Object.assign(knobs, old.knobs); refresh(); load(old.song); }]);
+  const old = { knobs: { ...knobs }, song, queue }; for (const id of ['slow', 'night', 'muffle', 'echo']) if ($(id).getAttribute('aria-pressed') === 'true') $(id).click();
+  Object.assign(knobs, DEFAULTS); Object.assign(world.aim, { yaw: 0, pitch: 0, zoom: 1 }); refresh(); setQueue([...SONGS]); open(SONGS[0], false);
+  say('Everything is back to how it started.', ['Undo', () => { Object.assign(knobs, old.knobs); refresh(); setQueue(old.queue); open(old.song, false); }]);
 };
 let hush;
 function say(text, action) {
@@ -218,50 +229,109 @@ function say(text, action) {
 const paint = () => new Promise(r => setTimeout(r));
 const busy = text => { $('wait').hidden = !text; $('wait').firstElementChild.textContent = text || ''; };
 /** Turns recorded sound into {buffer, heard, hits}. */
-async function listen(data) {
+async function listen(data, report) {
   let buffer;
   try { buffer = await sound.wake().decodeAudioData(data); } catch { throw new Error('That file could not be read as sound. Try an MP3, WAV, M4A, OGG or MIDI file.'); }
   if (buffer.duration > 900) throw new Error('That is longer than 15 minutes. Try a shorter piece.');
   const flat = new OfflineAudioContext(1, Math.ceil(buffer.duration * RATE), RATE);
   const src = new AudioBufferSourceNode(flat, { buffer }); src.connect(flat.destination); src.start();
-  const mono = (await flat.startRendering()).getChannelData(0);
-  const heard = await analyze(mono, async p => { busy(`Listening for notes, ${Math.round((p || 0) * 100)}%`); await paint(); });
-  const hits = pickHits(heard, knobs.density);
-  if (!hits.length) throw new Error('No clear notes or beats were heard in that recording.');
-  busy('Building the run'); await paint();
-  return { buffer, heard, hits };
-}
-/** Opens a built-in song. The recorded one is downloaded the first time it is chosen. */
-let asked = 0;
-async function choose(id, play) {
-  const s = SONGS.find(q => q.id === id) ?? SONGS[0], mine = ++asked;
-  if (s.file && !s.heard) {
-    if (mode === 'playing') hold();
-    busy('Fetching the song');
-    try {
-      const got = await fetch(s.file).catch(() => null); if (!got?.ok) throw new Error('That song could not be downloaded. Check your connection and try again.');
-      Object.assign(s, await listen(await got.arrayBuffer()));
-    } catch (e) { say(e.message); if (!song) choose(SONGS[0].id); return; } finally { busy(''); }
-    if (mine !== asked) return;
-  } else if (s.heard) s.hits = pickHits(s.heard, knobs.density);
-  knobs.song = s.id; save(); load(s, { play });
-}
-async function takeFile(file, title = file.name.replace(/\.[^.]+$/, '')) {
-  if (mode === 'playing') hold();
-  busy('Reading the file');
+  const mono = (await flat.startRendering()).getChannelData(0), density = knobs.density, ear = new Worker(new URL('./ear.js', import.meta.url), { type: 'module' });
   try {
-    const data = await file.arrayBuffer(), base = { title, by: 'Your song', voice: song.voice };
-    if (/\.midi?$/i.test(file.name || '') || new TextDecoder().decode(data.slice(0, 4)) === 'MThd') {
-      busy('Building the run'); await paint();
-      load({ ...base, notes: parseMidi(data) }, { play: true });
-    } else load({ ...base, ...await listen(data) }, { play: true });
-    openPanel(null);
-  } catch (e) { say(e.message); } finally { busy(''); }
+    const { heard, hits } = await new Promise((done, fail) => {
+      ear.onmessage = e => e.data.hits ? done(e.data) : report(`Listening for notes, ${Math.round(e.data.p * 100)}%`);
+      ear.onerror = () => fail(new Error('Something went wrong while listening to that recording.'));
+      ear.postMessage({ mono, density });
+    });
+    if (!hits.length) throw new Error('No clear notes or beats were heard in that recording.');
+    return { buffer, heard, hits, density };
+  } finally { ear.terminate(); }
 }
-$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) takeFile(f); };
+const isReady = s => Boolean(s.notes || s.buffer);
+let waiting = null; // the song someone is waiting for, so only its progress is shown
+/** Gets a song ready to play. Does nothing if it already is, and joins in if that is under way. */
+function prepare(s) {
+  if (isReady(s)) return Promise.resolve();
+  return s.coming ??= (async () => {
+    let data;
+    if (s.raw) data = await s.raw.arrayBuffer();
+    else { const got = await fetch(s.file).catch(() => null); if (!got?.ok) throw new Error('That song could not be downloaded. Check your connection and try again.'); data = await got.arrayBuffer(); }
+    if (/\.midi?$/i.test(s.raw?.name || '') || new TextDecoder().decode(data.slice(0, 4)) === 'MThd') s.notes = parseMidi(data);
+    else Object.assign(s, await listen(data, text => { if (waiting === s) busy(text); }));
+  })().finally(() => { s.coming = null; });
+}
+
+// ---------- The queue: what plays, and in which order
+const inOrder = () => { const q = knobs.queue.split(',').map(id => SONGS.find(s => s.id === id)).filter(Boolean); return q.length ? q : [...SONGS]; };
+let queue = inOrder(), place = 0, asked = 0, ahead = null;
+const upNext = () => after(queue, song, place, knobs.startOver);
+function setQueue(list) {
+  const i = queue.indexOf(song); place = i >= 0 ? i : queue.slice(0, place).filter(s => list.includes(s)).length;
+  queue = list; const ids = queue.filter(s => SONGS.includes(s)).map(s => s.id).join(); knobs.queue = ids === SONGS.map(s => s.id).join() ? '' : ids; save(); showQueue();
+}
+/** Plays a song from the queue or the list, preparing it first if needed. False if it cannot be played. */
+async function open(s, play = true) {
+  const mine = ++asked; waiting = null; busy('');
+  if (!isReady(s)) {
+    if (mode === 'playing') hold();
+    waiting = s; busy(s.raw ? 'Reading the file' : 'Fetching the song');
+    try { await prepare(s); } catch (e) {
+      if (mine !== asked) return true;
+      say(s.raw ? `${s.title}: ${e.message}` : e.message); if (s.raw) setQueue(queue.filter(q => q !== s)); return false;
+    } finally { if (mine === asked) { waiting = null; busy(''); } }
+    if (mine !== asked) return true;
+  }
+  if (s.heard && s.density !== knobs.density) { const hits = pickHits(s.heard, knobs.density); if (hits.length) Object.assign(s, { hits, density: knobs.density }); }
+  if (SONGS.includes(s)) { knobs.song = s.id; save(); }
+  load(s, { play });
+  const soon = upNext(); for (const q of queue) if (q.raw && q !== s && q !== soon) for (const k of ['buffer', 'heard', 'hits']) delete q[k]; // decoded sound is large, so a long playlist keeps only what it needs
+  return true;
+}
+/** On to the next song that can be played. */
+async function advance() {
+  for (let from = song, tries = queue.length; tries > 0; tries--) {
+    const next = after(queue, from, place, knobs.startOver); if (!next) return say('That was the last song in the queue.');
+    if (await open(next)) return;
+    if (queue.includes(next)) from = next;
+  }
+}
+/** Puts songs right after the current one and starts the first. */
+function playNow(songs) {
+  const i = queue.indexOf(song), at = i < 0 ? place : i + 1; setQueue([...queue.slice(0, at), ...songs, ...queue.slice(at)]); openPanel(null); return open(songs[0]);
+}
+const mine = (raw, title = raw.name.replace(/\.[^.]+$/, '')) => ({ title, by: 'Your song', voice: song.voice, raw });
+/** One file plays at once. Several become the queue. */
+function takeFiles(files) {
+  const songs = (files.length > 1 ? musicIn(files) : files).map(f => mine(f));
+  if (!songs.length) return say('There is no music in there. Try MP3, WAV, M4A, OGG, FLAC or MIDI files.');
+  if (songs.length === 1) return playNow(songs);
+  const old = queue; setQueue(songs); place = 0; showQueue(); openPanel(null);
+  say(`Your ${songs.length} songs are now the queue.`, ['Keep the others too', () => setQueue([...queue, ...old.filter(s => !queue.includes(s))])]);
+  return open(songs[0]).then(ok => ok || advance());
+}
+const takeFile = (file, title) => playNow([mine(file, title)]);
+/** Everything that was dropped, including what is inside folders. */
+async function dropped(transfer) {
+  const flat = [...transfer.files], entries = [...transfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean); if (!entries.some(e => e.isDirectory)) return flat;
+  const open = async e => { if (e.isFile) return [await new Promise((ok, no) => e.file(ok, no))]; const r = e.createReader(), all = []; for (let some; (some = await new Promise((ok, no) => r.readEntries(ok, no))).length;) all.push(...some); return (await Promise.all(all.map(open))).flat(); };
+  return (await Promise.all(entries.map(open))).flat();
+}
+$('file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) takeFiles(f); };
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
-addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) takeFile(f); });
+addEventListener('drop', async e => { e.preventDefault(); document.body.classList.remove('over'); try { const f = await dropped(e.dataTransfer); if (f.length) takeFiles(f); } catch { say('Those files could not be read. Try dropping them again.'); } });
+
+function showQueue() {
+  const list = $('queue'), soon = song && upNext(); $('next').hidden = !soon; if (soon) { $('nextName').textContent = soon.title; $('next').setAttribute('aria-label', `Next song: ${soon.title}`); }
+  const button = (text, label, onclick) => { const b = Object.assign(document.createElement('button'), { textContent: text, onclick }); if (label) b.setAttribute('aria-label', label); return b; };
+  list.replaceChildren(...queue.map((s, i) => {
+    const li = document.createElement('li'), name = button(s.title, '', () => open(s)); if (s === song) li.setAttribute('aria-current', 'true'); name.title = `${s.title}, ${s.by}`;
+    const up = button('\u2191', `Move ${s.title} up`, () => { const q = [...queue]; [q[i - 1], q[i]] = [q[i], q[i - 1]]; setQueue(q); list.children[i - 1].children[1].focus(); }); up.disabled = !i;
+    li.append(name, up, button('\u00d7', `Remove ${s.title}`, () => { const old = queue; setQueue(queue.filter(q => q !== s)); (list.children[Math.min(i, queue.length - 1)]?.lastElementChild ?? $('queueAll')).focus(); say(`Removed ${s.title}.`, ['Undo', () => setQueue(old)]); })); return li;
+  }));
+}
+$('next').onclick = advance;
+$('queueMix').onclick = () => setQueue(shuffled(queue, song));
+$('queueAll').onclick = () => { const old = queue; setQueue([...SONGS]); say('The queue is back to the built-in songs.', ['Undo', () => setQueue(old)]); };
 
 let recorder = null;
 $('mic').onclick = async () => {
@@ -290,7 +360,7 @@ $('ivory').addEventListener('pointerdown', e => { const m = e.target.dataset.m; 
 $('ivory').addEventListener('pointerover', e => { const m = e.target.dataset.m; if (sliding && m && m !== sliding && e.buttons) { sliding = m; press(Number(m)); } });
 addEventListener('pointerup', () => { sliding = null; });
 $('pianoCancel').onclick = () => showPiano(false);
-$('pianoDone').onclick = () => { const first = tune[0].t, notes = tune.map(n => ({ ...n, t: n.t - first })); showPiano(false); load({ title: 'My tune', by: 'Played by you', voice: song.voice, notes }, { play: true }); };
+$('pianoDone').onclick = () => { const first = tune[0].t, notes = tune.map(n => ({ ...n, t: n.t - first })); showPiano(false); playNow([{ title: 'My tune', by: 'Played by you', voice: song.voice, notes }]); };
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!$('piano').hidden) showPiano(false); else if (!$('panel').hidden) $('close').click(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -313,7 +383,7 @@ stage.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e
 stage.addEventListener('dblclick', () => Object.assign(world.aim, { yaw: 0, pitch: 0, zoom: 1 }));
 
 levels(); show();
-load(SONGS[0]); if (knobs.song !== SONGS[0].id) choose(knobs.song);
+load(SONGS[0]); { const s = SONGS.find(q => q.id === knobs.song); if (s && s !== SONGS[0]) open(s, false); }
 requestAnimationFrame(loop);
 // For automated checks only
-window.__run = { seek, go, knobs, takeFile, world, sound, state: () => ({ mode, at, end: song.end, t0: track.t0, tiles: track.tiles.length, title: song.title }), track: () => track };
+window.__run = { seek, go, knobs, takeFile, takeFiles, queue: () => queue.map(s => s.title), advance, world, sound, state: () => ({ mode, at, end: song.end, t0: track.t0, tiles: track.tiles.length, title: song.title }), track: () => track };
