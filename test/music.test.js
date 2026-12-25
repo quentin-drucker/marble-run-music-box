@@ -75,3 +75,13 @@ test('audio: keys stay in tune with the chord, even when the hits are drums', as
   const hits = pickHits(await analyze(x)), clear = hits.filter(h => h.t % 3 < 2.7), good = clear.filter(h => chords[Math.floor(h.t / 3)].some(m => m % 12 === h.pitch % 12));
   assert.ok(clear.length > 12); assert.ok(good.length >= clear.length * 0.9, `${good.length} of ${clear.length} in the chord`);
 });
+
+test('audio: held, wavering chords get a key when they start, and none while they only ring', async () => {
+  const len = 24, x = new Float32Array(len * RATE), chords = [[45, 57, 60, 64], [41, 53, 57, 60], [48, 55, 60, 64]], plucks = [9.5, 11, 13.5, 15];
+  for (let c = 0; c < 6; c++) chords[c % 3].forEach((m, j) => { for (const off of [-0.06, 0.05]) for (let i = 0; i < 4 * RATE; i++) { const t = i / RATE, f = 440 * 2 ** ((m + off - 69) / 12); x[c * 4 * RATE + i] += 0.05 * Math.min(1, t / 0.02, (4 - t) / 0.1) * (1 + 0.15 * Math.sin(6.28 * (4 + j / 2) * t)) * (Math.sin(6.283 * f * t + j) + 0.4 * Math.sin(12.566 * f * t)); } });
+  for (const p of plucks) for (let i = 0; i < 0.6 * RATE; i++) { const t = i / RATE; x[Math.round(p * RATE) + i] += 0.12 * Math.min(1, t / 0.004) * Math.exp(-5 * t) * Math.sin(6.283 * 784 * t); }
+  let seed = 7; for (let i = 0; i < x.length; i++) { seed = seed * 16807 % 2147483647; x[i] += 0.004 * (seed / 1073741824 - 1); }
+  const hits = pickHits(await analyze(x)), starts = [0, 4, 8, 12, 16, 20, ...plucks], near = (t, list) => list.some(q => Math.abs(q - t) < 0.12);
+  for (const s of starts) assert.ok(near(s, hits.map(h => h.t)), `the note at ${s} s has a key`);
+  const extra = hits.filter(h => !near(h.t, starts)); assert.ok(extra.length <= 1, `${extra.length} keys on nothing new: ${extra.map(h => h.t.toFixed(2))}`);
+});

@@ -16,7 +16,7 @@ const DEFAULTS = {
   mood: 'night', sunMoves: true, ink: 0.85, windows: 0.9, glow: 0.7, wall: 'panels',
   impact: 0.7, spill: true, sparks: true, trail: true, dust: true, beams: true, autoHide: true, bloom: 0.5, palette: 'song', keys: 'touch', marbleStyle: 'chrome',
   calm: 0.7, zoom: 1, lean: 0.5, quality: 'auto',
-  voice: 'auto', speed: 1, music: 0.8, marble: 0.4, chime: 0.75,
+  voice: 'auto', speed: 1, music: 0.8, marble: 0.4, chime: 0.75, keySound: true,
 };
 const KEY = 'marble-run-music-box-6';
 const knobs = { ...DEFAULTS };
@@ -124,7 +124,7 @@ new ResizeObserver(drawStrip).observe(strip);
 const pct = v => `${Math.round(v * 100)}%`;
 const range = (key, name, then, { min = 0, max = 1, step = 0.05, show = pct, late = false } = {}) => ({ kind: 'range', key, name, then, min, max, step, show, late });
 const chips = (key, name, options, then) => ({ kind: 'chips', key, name, options, then }), check = (key, name, then) => ({ key, name, then });
-const levels = () => { sound.levels.music = knobs.music; sound.levels.marble = knobs.marble; sound.levels.keys = knobs.chime; sound.applyLevels(); };
+const levels = () => { sound.levels.music = knobs.music; sound.levels.marble = knobs.marble; sound.levels.keys = knobs.keySound ? knobs.chime : 0; sound.applyLevels(); };
 const recolor = () => { world.paint(); drawStrip(); };
 const TABS = {
   Songs: 'songs', Queue: 'queue',
@@ -148,7 +148,7 @@ const TABS = {
   ],
   Sound: [
     chips('voice', 'Tiles sound like', { auto: 'Match the song', ...sound.VOICES }, () => { if (mode === 'playing') resound(); else { sound.wake(); sound.stop(); if (mode === 'paused') setMode('ready'); sound.resume(); sound.playNote(voice(), 72); } }),
-    range('chime', 'Key notes', levels), range('music', 'Music', levels), range('marble', 'Marble knocks', levels), range('speed', 'Speed', resound, { min: 0.25, max: 1.5, show: v => `${v.toFixed(2)}×`, late: true }),
+    range('chime', 'Key sound', () => { knobs.keySound = knobs.chime > 0; save(); levels(); show(); }), range('music', 'Song volume', levels), range('marble', 'Marble knocks', levels), range('speed', 'Speed', resound, { min: 0.25, max: 1.5, show: v => `${v.toFixed(2)}×`, late: true }),
   ],
 };
 const controls = [];
@@ -169,6 +169,8 @@ function control(c) {
 }
 /** Arrow keys move through a group of choices, as people expect. */
 function arrows(box) { box.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const all = [...box.querySelectorAll('[role]:not([hidden])')], b = all[(all.indexOf(document.activeElement) + d + all.length) % all.length]; b.focus(); b.click(); }); }
+// The two sounds people reach for most are always on the player; the same settings also live under Sound
+for (const [c, id] of [[range('music', 'Song volume', levels), 'volume'], [{ kind: 'checks', items: [check('keySound', 'Key sound', () => { if (knobs.keySound && !knobs.chime) { knobs.chime = DEFAULTS.chime; save(); show(); } levels(); })] }, '']]) { const e = control(c); if (id) e.querySelector('input').id = id; $('mix').append(e); }
 let tab = 'Track';
 /** The opening notes of a song as holes in its card. */
 function punched(s) {
@@ -365,7 +367,12 @@ function showQueue() {
     li.append(name, up, button('M6 6l12 12M18 6L6 18', `Remove ${s.title}`, () => { const old = queue; setQueue(queue.filter(q => q !== s)); (list.children[Math.min(i, queue.length - 1)]?.lastElementChild ?? $('queueAll')).focus(); say(`Removed ${s.title}.`, ['Undo', () => setQueue(old)]); })); return li;
   }));
 }
-$('next').onclick = advance;
+$('next').onclick = $('skip').onclick = advance;
+/** Back to the song before this one, or to the start of the first song. */
+$('back').onclick = () => {
+  const i = queue.indexOf(song), before = queue[(i < 0 ? place : i) - 1] ?? (knobs.startOver ? queue.at(-1) : null);
+  if (before && before !== song) open(before); else { $('again').click(); say('That is the first song, so it starts again.'); }
+};
 $('queueMix').onclick = () => setQueue(shuffled(queue, song));
 $('queueAll').onclick = () => { const old = queue; setQueue([...SONGS]); say('The queue is back to the built-in songs.', ['Undo', () => setQueue(old)]); };
 

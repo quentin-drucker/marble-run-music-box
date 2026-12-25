@@ -50,11 +50,12 @@ export async function analyze(x, breathe = async () => {}) {
 }
 
 /**
- * Hits for any recording. Music without clear attacks (pads, choirs, wind) gets a softer search, and if even that
- * finds little, tiles go wherever the sound swells most. Only true silence comes back empty.
+ * Hits for any recording: only moments where a new note or beat really starts, so a held chord becomes a rail.
+ * Music without clear attacks (pads, choirs, wind) gets a softer search, and if even that finds little, tiles go
+ * wherever the sound swells most. Only true silence comes back empty.
  */
 export function pickHits(heard, density = 0.5) {
-  const length = heard.x.length / RATE, enough = Math.max(1, length / 6);
+  const length = heard.x.length / RATE, enough = Math.max(1, length / 12);
   let hits = fill(onsets(heard, density, 1), heard, density);
   for (const ease of [0.6, 0.3]) if (hits.length < enough) hits = onsets(heard, 1, ease);
   if (hits.length < enough) {
@@ -69,10 +70,10 @@ export function pickHits(heard, density = 0.5) {
   return hits;
 }
 
-/** A long gap becomes a rail, and rails should mean quiet. If the music carries on in there, give its beats tiles too. */
+/** A long gap becomes a rail, and nothing new should start on a rail. If softer notes do start in there, give them tiles too. */
 function fill(hits, heard, density) {
   if (density >= 1 || !hits.length) return hits;
-  const spare = onsets(heard, 1, 1).sort((a, b) => b.vel - a.vel), out = [...hits];
+  const spare = onsets(heard, 1, 1, density).sort((a, b) => b.vel - a.vel), out = [...hits];
   for (let i = 0; i < out.length - 1; i++) {
     const a = out[i].t, b = out[i + 1].t; if (b - a < 0.75) continue;
     const s = spare.find(h => h.t > a + 0.25 && h.t < b - 0.25); if (s) out.splice(i-- + 1, 0, s);
@@ -80,7 +81,7 @@ function fill(hits, heard, density) {
   return out;
 }
 
-function onsets(heard, density, ease) {
+function onsets(heard, density, ease, strict = density) {
   const { flux } = heard;
   const fps = RATE / HOP, wide = Math.round(fps * 0.5), n = flux.length;
   const total = new Float64Array(n + 1);
@@ -105,19 +106,27 @@ function onsets(heard, density, ease) {
     keep.push(o); taken.add(k);
   }
   keep.sort((a, b) => a.t - b.t);
-  return name(heard, keep, loud);
+  return name(heard, keep, loud, (1.3 - 0.6 * strict) * ease);
 }
 
-/** Gives each onset its strongest new pitch. */
-function name({ x, peak }, keep, loud) {
+/**
+ * Gives each onset its strongest new pitch. With `proof`, drops the ones where nothing new starts: a held chord
+ * shimmers and a record crackles all the time, but a real note rises well above what was sounding, or bursts.
+ */
+function name({ x, peak }, keep, loud, proof = 0) {
   const win = hann(BIG), re = new Float32Array(BIG), im = new Float32Array(BIG);
   const spectrum = start => {
     for (let i = 0; i < BIG; i++) { re[i] = (x[start + i] || 0) / peak * win[i]; im[i] = 0; }
     fft(re, im);
     return Float32Array.from({ length: BIG / 2 }, (_, k) => Math.sqrt(Math.hypot(re[k], im[k])));
   };
-  const found = keep.map(o => {
+  const found = keep.flatMap(o => {
     const at = Math.round(o.t * RATE), now = spectrum(at), before = spectrum(at - BIG);
+    if (proof) {
+      let all = 1e-9, risen = 0;
+      for (let k = 8; k < BIG / 2 - 1; k++) { const e = now[k] ** 2; all += e; risen += Math.max(0, e - 3 * Math.max(before[k - 1], before[k], before[k + 1]) ** 2); }
+      if (risen / all / 0.24 + o.s / loud / 0.72 < proof) return []; // measured: ringing chords reach 0.93, the softest clear notes start near 1.75
+    }
     let best = 60, top = -1;
     for (let m = LOW; m <= HIGH; m++) {
       let sum = 0; const f0 = 440 * 2 ** ((m - 69) / 12) * BIG / RATE;

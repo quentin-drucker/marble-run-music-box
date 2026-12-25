@@ -14,6 +14,7 @@ A 3D marble run that builds itself from any song. Every note becomes a xylophone
 - **Use your own:** drop in an audio or MIDI file, record with the microphone, or play a tune on the on-screen keys. A new run is built for it. Files stay on your device.
 - **Let it play through:** the next song in the queue starts by itself. Under Songs, the Queue tab lets you reorder, remove and shuffle songs. Drop in several songs or a whole folder and they become the queue, in name order. Each next song is prepared in the background, so there is little or no wait.
 - **Paste an Audius link:** a public playlist, album or song from [Audius](https://audius.co) becomes the queue, with a run built for each song. Under Songs, press Browse Audius to find one, copy its link, then paste it and press Play link. Songs that are locked, longer than 15 minutes, or licensed against adaptations are left out.
+- **Skip, volume and key sound:** the arrows beside Play go to the previous and next song. Song volume and an on/off switch for the marble's own notes are always on the player.
 - **Loop it:** with Loop on, a cup catches the marble at the end and carries it back to the top. It is off by default.
 - **Play with it live:** slow motion, lights out, underwater and echo, all while the song runs.
 - **Tune everything:** Settings has tabs for the track, light, effects, camera and sound. *Surprise me* mixes a new combination, and *Reset* brings back the defaults. Both can be undone.
@@ -31,7 +32,7 @@ The keys are glossy ivory plastic, and each one takes on its color when the marb
 
 ## How it works
 
-1. **Notes.** Built-in songs and MIDI files already list their notes. For a recording, `src/listen.js` finds the moments where new sound begins (spectral flux) and estimates a pitch for each one. If a recording has no clear beats, it looks for softer swells instead. The *Bounces in recordings* slider sets how many of them become tiles.
+1. **Notes.** Built-in songs and MIDI files already list their notes. For a recording, `src/listen.js` finds the moments where new sound begins (spectral flux) and estimates a pitch for each one. A moment only gets a key if something new starts there, such as a pitch that was not sounding or a clear beat, so held chords become rails. If a recording has no clear beats, it looks for softer swells instead. The *Bounces in recordings* slider sets how many of them become tiles.
 2. **Track.** `src/track.js` picks a launch speed for each bounce so that gravity brings the marble to the next tile exactly on time. The tile is tilted to match the bounce. It tries many directions and backs up when a path would hit something already placed. Rails only ever fill silence. Built-in songs and MIDI files pause for a moment between phrases, and the marble rides a rail, sometimes through a loop, until the music returns. Recordings keep their own timing, so rails appear only in their real gaps. Phrases turn back and forth so the run travels sideways.
 3. **Camera.** `src/camera.js` plans the whole camera path before the song starts, so it can glide through fast bounces instead of chasing them.
 4. **Shadows.** Each object's outline is flattened onto the wall as geometry, once for the sun and once for the marble's own light. There is no shadow texture, so there are no pixels to see.
